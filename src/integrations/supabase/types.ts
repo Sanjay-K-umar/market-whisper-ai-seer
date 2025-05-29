@@ -9,7 +9,105 @@ export type Json =
 export type Database = {
   public: {
     Tables: {
-      [_ in never]: never
+      api_cache: {
+        Row: {
+          cache_key: string
+          created_at: string
+          data: Json
+          expires_at: string
+          id: string
+        }
+        Insert: {
+          cache_key: string
+          created_at?: string
+          data: Json
+          expires_at?: string
+          id?: string
+        }
+        Update: {
+          cache_key?: string
+          created_at?: string
+          data?: Json
+          expires_at?: string
+          id?: string
+        }
+        Relationships: []
+      }
+      prediction_accuracy: {
+        Row: {
+          accuracy_score: number | null
+          actual_price: number | null
+          created_at: string
+          id: string
+          prediction_data: Json
+          symbol: string
+        }
+        Insert: {
+          accuracy_score?: number | null
+          actual_price?: number | null
+          created_at?: string
+          id?: string
+          prediction_data: Json
+          symbol: string
+        }
+        Update: {
+          accuracy_score?: number | null
+          actual_price?: number | null
+          created_at?: string
+          id?: string
+          prediction_data?: Json
+          symbol?: string
+        }
+        Relationships: []
+      }
+      stock_analysis: {
+        Row: {
+          analysis_type: string
+          created_at: string
+          data: Json
+          expires_at: string
+          id: string
+          symbol: string
+        }
+        Insert: {
+          analysis_type: string
+          created_at?: string
+          data: Json
+          expires_at?: string
+          id?: string
+          symbol: string
+        }
+        Update: {
+          analysis_type?: string
+          created_at?: string
+          data?: Json
+          expires_at?: string
+          id?: string
+          symbol?: string
+        }
+        Relationships: []
+      }
+      user_watchlists: {
+        Row: {
+          created_at: string
+          id: string
+          symbol: string
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          id?: string
+          symbol: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          symbol?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
     }
     Views: {
       [_ in never]: never

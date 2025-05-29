@@ -1,9 +1,11 @@
 
-import React from 'react';
+import React, { useState } from 'react';
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { Eye, X, Plus } from 'lucide-react';
+import { Input } from "@/components/ui/input";
+import { Eye, X, Plus, Loader2 } from 'lucide-react';
+import { useToast } from '@/hooks/use-toast';
 
 interface WatchlistPanelProps {
   watchlist: string[];
@@ -16,8 +18,63 @@ export const WatchlistPanel: React.FC<WatchlistPanelProps> = ({
   onStockSelect,
   onUpdateWatchlist
 }) => {
+  const [isAdding, setIsAdding] = useState(false);
+  const [newSymbol, setNewSymbol] = useState('');
+  const [loading, setLoading] = useState(false);
+  const { toast } = useToast();
+
   const removeFromWatchlist = (symbol: string) => {
     onUpdateWatchlist(watchlist.filter(s => s !== symbol));
+    toast({
+      title: "Stock Removed",
+      description: `${symbol} removed from watchlist`,
+    });
+  };
+
+  const addToWatchlist = async () => {
+    if (!newSymbol.trim()) return;
+    
+    const symbol = newSymbol.toUpperCase().trim();
+    
+    if (watchlist.includes(symbol)) {
+      toast({
+        title: "Already in Watchlist",
+        description: `${symbol} is already in your watchlist`,
+        variant: "destructive"
+      });
+      return;
+    }
+
+    setLoading(true);
+    try {
+      // Add symbol to watchlist immediately for better UX
+      onUpdateWatchlist([...watchlist, symbol]);
+      setNewSymbol('');
+      setIsAdding(false);
+      
+      toast({
+        title: "Stock Added",
+        description: `${symbol} added to watchlist`,
+      });
+    } catch (error) {
+      console.error('Error adding to watchlist:', error);
+      toast({
+        title: "Error",
+        description: "Failed to add stock to watchlist",
+        variant: "destructive"
+      });
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleKeyPress = (e: React.KeyboardEvent) => {
+    if (e.key === 'Enter') {
+      addToWatchlist();
+    } else if (e.key === 'Escape') {
+      setIsAdding(false);
+      setNewSymbol('');
+    }
   };
 
   return (
@@ -39,7 +96,7 @@ export const WatchlistPanel: React.FC<WatchlistPanelProps> = ({
           >
             <button
               onClick={() => onStockSelect(symbol)}
-              className="text-white font-medium"
+              className="text-white font-medium hover:text-purple-400 transition-colors"
             >
               {symbol}
             </button>
@@ -53,13 +110,36 @@ export const WatchlistPanel: React.FC<WatchlistPanelProps> = ({
             </Button>
           </div>
         ))}
-        <Button
-          variant="outline"
-          className="w-full border-dashed border-slate-600 text-slate-400 hover:text-white hover:border-purple-400"
-        >
-          <Plus className="h-4 w-4 mr-2" />
-          Add Stock
-        </Button>
+        
+        {isAdding ? (
+          <div className="flex space-x-2">
+            <Input
+              value={newSymbol}
+              onChange={(e) => setNewSymbol(e.target.value)}
+              onKeyDown={handleKeyPress}
+              placeholder="Enter symbol (e.g., AAPL)"
+              className="bg-slate-700 border-slate-600 text-white"
+              autoFocus
+            />
+            <Button
+              onClick={addToWatchlist}
+              disabled={loading || !newSymbol.trim()}
+              size="sm"
+              className="bg-purple-600 hover:bg-purple-700"
+            >
+              {loading ? <Loader2 className="h-3 w-3 animate-spin" /> : <Plus className="h-3 w-3" />}
+            </Button>
+          </div>
+        ) : (
+          <Button
+            variant="outline"
+            className="w-full border-dashed border-slate-600 text-slate-400 hover:text-white hover:border-purple-400"
+            onClick={() => setIsAdding(true)}
+          >
+            <Plus className="h-4 w-4 mr-2" />
+            Add Stock
+          </Button>
+        )}
       </CardContent>
     </Card>
   );
