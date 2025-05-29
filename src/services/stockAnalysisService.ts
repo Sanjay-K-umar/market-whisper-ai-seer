@@ -15,8 +15,6 @@ export interface StockAnalysisResponse {
 }
 
 export class StockAnalysisService {
-  private static baseUrl = `${supabase.supabaseUrl}/functions/v1`;
-
   static async getAnalysis(request: StockAnalysisRequest): Promise<StockAnalysisResponse> {
     try {
       console.log(`Fetching ${request.analysisType} analysis for ${request.symbol}`);
