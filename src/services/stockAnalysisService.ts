@@ -14,6 +14,132 @@ export interface StockAnalysisResponse {
   cached?: boolean;
 }
 
+export interface TechnicalAnalysisData {
+  symbol: string;
+  timestamp: string;
+  priceData: Array<{
+    date: string;
+    open: number;
+    high: number;
+    low: number;
+    close: number;
+    volume: number;
+  }>;
+  indicators: {
+    currentPrice: number;
+    sma20: number;
+    sma50: number;
+    rsi: number;
+    macd: number;
+    macdSignal: number;
+    macdHistogram: number;
+    bollingerUpper: number;
+    bollingerLower: number;
+    stochasticK: number;
+    stochasticD: number;
+    volume: number;
+    avgVolume: number;
+  };
+  anomalies: {
+    count: number;
+    recent: Array<{
+      date: string;
+      return: number;
+      zScore: number;
+      isAnomaly: boolean;
+    }>;
+    threshold: number;
+  };
+  signals: string[];
+  summary: string;
+}
+
+export interface SentimentAnalysisData {
+  symbol: string;
+  timestamp: string;
+  sentiment: 'positive' | 'negative' | 'neutral';
+  score: number;
+  confidence: number;
+  articles: Array<{
+    headline: string;
+    sentiment: string;
+    score: number;
+    source: string;
+    publishedAt: string;
+  }>;
+  entities: Array<{
+    text: string;
+    count: number;
+    type: string;
+  }>;
+  trends: {
+    daily: string;
+    weekly: string;
+  };
+  summary: string;
+}
+
+export interface OptionsAnalysisData {
+  symbol: string;
+  timestamp: string;
+  currentPrice: number;
+  putCallRatio: number;
+  impliedVolatility: number;
+  volumeAnalysis: any;
+  strikeAnalysis: any;
+  summary: string;
+}
+
+export interface VolumeAnalysisData {
+  symbol: string;
+  timestamp: string;
+  averageVolume: number;
+  volumeTrend: string;
+  volumeSpikes: any[];
+  volumeProfile: any;
+  priceVolumeCorrelation: number;
+  summary: string;
+}
+
+export interface PredictionAnalysisData {
+  symbol: string;
+  timestamp: string;
+  predictions: {
+    nextDay: number;
+    nextWeek: number;
+    nextMonth: number;
+    confidence: number;
+  };
+  featureImportance: {
+    price: number;
+    volume: number;
+    rsi: number;
+    macd: number;
+    sentiment: number;
+    other: number;
+  };
+  confidence: number;
+  horizon: string;
+  models: string[];
+  summary: string;
+}
+
+export interface ComprehensiveAnalysisData {
+  symbol: string;
+  timestamp: string;
+  technical: TechnicalAnalysisData | { error: string };
+  sentiment: SentimentAnalysisData | { error: string };
+  options: OptionsAnalysisData | { error: string };
+  volume: VolumeAnalysisData | { error: string };
+  prediction: PredictionAnalysisData | { error: string };
+  comprehensiveSummary: string;
+  riskAssessment: {
+    level: 'Low' | 'Medium' | 'High';
+    factors: string[];
+  };
+  tradingRecommendation: 'BUY' | 'SELL' | 'HOLD';
+}
+
 export class StockAnalysisService {
   static async getAnalysis(request: StockAnalysisRequest): Promise<StockAnalysisResponse> {
     try {
@@ -38,7 +164,7 @@ export class StockAnalysisService {
     }
   }
 
-  static async getTechnicalAnalysis(symbol: string, forceRefresh = false) {
+  static async getTechnicalAnalysis(symbol: string, forceRefresh = false): Promise<StockAnalysisResponse> {
     return this.getAnalysis({
       symbol,
       analysisType: 'technical',
@@ -46,7 +172,7 @@ export class StockAnalysisService {
     });
   }
 
-  static async getSentimentAnalysis(symbol: string, forceRefresh = false) {
+  static async getSentimentAnalysis(symbol: string, forceRefresh = false): Promise<StockAnalysisResponse> {
     return this.getAnalysis({
       symbol,
       analysisType: 'sentiment',
@@ -54,7 +180,7 @@ export class StockAnalysisService {
     });
   }
 
-  static async getOptionsAnalysis(symbol: string, forceRefresh = false) {
+  static async getOptionsAnalysis(symbol: string, forceRefresh = false): Promise<StockAnalysisResponse> {
     return this.getAnalysis({
       symbol,
       analysisType: 'options',
@@ -62,7 +188,7 @@ export class StockAnalysisService {
     });
   }
 
-  static async getVolumeAnalysis(symbol: string, forceRefresh = false) {
+  static async getVolumeAnalysis(symbol: string, forceRefresh = false): Promise<StockAnalysisResponse> {
     return this.getAnalysis({
       symbol,
       analysisType: 'volume',
@@ -70,7 +196,7 @@ export class StockAnalysisService {
     });
   }
 
-  static async getPredictionAnalysis(symbol: string, forceRefresh = false) {
+  static async getPredictionAnalysis(symbol: string, forceRefresh = false): Promise<StockAnalysisResponse> {
     return this.getAnalysis({
       symbol,
       analysisType: 'prediction',
@@ -78,7 +204,7 @@ export class StockAnalysisService {
     });
   }
 
-  static async getComprehensiveAnalysis(symbol: string, forceRefresh = false) {
+  static async getComprehensiveAnalysis(symbol: string, forceRefresh = false): Promise<StockAnalysisResponse> {
     return this.getAnalysis({
       symbol,
       analysisType: 'comprehensive',
