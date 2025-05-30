@@ -1,8 +1,10 @@
 
-import React, { useState, useEffect } from 'react';
+import React from 'react';
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { Newspaper, TrendingUp, TrendingDown, Calendar } from 'lucide-react';
+import { Button } from "@/components/ui/button";
+import { Newspaper, TrendingUp, TrendingDown, Calendar, RefreshCw } from 'lucide-react';
+import { useStockAnalysis } from '@/hooks/useStockAnalysis';
 
 interface NewsAnalysisPanelProps {
   symbol: string;
@@ -13,71 +15,61 @@ export const NewsAnalysisPanel: React.FC<NewsAnalysisPanelProps> = ({
   symbol,
   detailed = false
 }) => {
-  const [newsData, setNewsData] = useState<any[]>([]);
-  const [sentimentScore, setSentimentScore] = useState(0);
-  const [loading, setLoading] = useState(true);
+  const { sentimentData, loading, fetchAnalysis } = useStockAnalysis(symbol);
 
-  useEffect(() => {
-    // Simulate news data fetch
-    const fetchNewsData = async () => {
-      setLoading(true);
-      // Mock data for now - replace with actual API calls
-      setTimeout(() => {
-        setNewsData([
-          {
-            title: `${symbol} Reports Strong Q4 Earnings`,
-            source: 'Financial Times',
-            sentiment: 0.7,
-            time: '2 hours ago',
-            summary: 'Company exceeds expectations with strong revenue growth'
-          },
-          {
-            title: `Analysts Upgrade ${symbol} Price Target`,
-            source: 'MarketWatch',
-            sentiment: 0.5,
-            time: '4 hours ago',
-            summary: 'Multiple analysts raise price targets following earnings'
-          },
-          {
-            title: `${symbol} Announces New Product Launch`,
-            source: 'Reuters',
-            sentiment: 0.3,
-            time: '6 hours ago',
-            summary: 'New product expected to drive future growth'
-          }
-        ]);
-        setSentimentScore(0.52);
-        setLoading(false);
-      }, 1000);
-    };
-
-    fetchNewsData();
-  }, [symbol]);
-
-  const getSentimentColor = (sentiment: number) => {
-    if (sentiment > 0.3) return 'text-green-400';
-    if (sentiment < -0.3) return 'text-red-400';
+  const getSentimentColor = (sentiment: string | number) => {
+    if (typeof sentiment === 'number') {
+      if (sentiment > 0.3) return 'text-green-400';
+      if (sentiment < -0.3) return 'text-red-400';
+      return 'text-yellow-400';
+    }
+    if (sentiment === 'positive') return 'text-green-400';
+    if (sentiment === 'negative') return 'text-red-400';
     return 'text-yellow-400';
   };
 
-  const getSentimentIcon = (sentiment: number) => {
-    if (sentiment > 0.3) return <TrendingUp className="h-4 w-4" />;
-    if (sentiment < -0.3) return <TrendingDown className="h-4 w-4" />;
+  const getSentimentIcon = (sentiment: string | number) => {
+    if (typeof sentiment === 'number') {
+      if (sentiment > 0.3) return <TrendingUp className="h-4 w-4" />;
+      if (sentiment < -0.3) return <TrendingDown className="h-4 w-4" />;
+      return <Calendar className="h-4 w-4" />;
+    }
+    if (sentiment === 'positive') return <TrendingUp className="h-4 w-4" />;
+    if (sentiment === 'negative') return <TrendingDown className="h-4 w-4" />;
     return <Calendar className="h-4 w-4" />;
+  };
+
+  const handleRefresh = () => {
+    fetchAnalysis('sentiment', true);
   };
 
   return (
     <Card className="bg-slate-800/50 border-slate-700">
       <CardHeader>
-        <CardTitle className="text-white flex items-center space-x-2">
-          <Newspaper className="h-5 w-5" />
-          <span>News Analysis</span>
-          <Badge 
-            variant="outline" 
-            className={`ml-auto ${getSentimentColor(sentimentScore)} border-current`}
+        <CardTitle className="text-white flex items-center justify-between">
+          <div className="flex items-center space-x-2">
+            <Newspaper className="h-5 w-5" />
+            <span>News Analysis</span>
+            {sentimentData && (
+              <Badge 
+                variant="outline" 
+                className={`ml-auto ${getSentimentColor(sentimentData.sentiment || sentimentData.score)} border-current`}
+              >
+                Sentiment: {sentimentData.sentiment === 'positive' ? 'Positive' : 
+                           sentimentData.sentiment === 'negative' ? 'Negative' : 
+                           sentimentData.sentiment === 'neutral' ? 'Neutral' :
+                           `${((sentimentData.score || 0) * 100).toFixed(0)}%`}
+              </Badge>
+            )}
+          </div>
+          <Button 
+            variant="ghost" 
+            size="sm" 
+            onClick={handleRefresh}
+            disabled={loading}
           >
-            Sentiment: {(sentimentScore * 100).toFixed(0)}%
-          </Badge>
+            <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />
+          </Button>
         </CardTitle>
       </CardHeader>
       <CardContent>
@@ -90,25 +82,102 @@ export const NewsAnalysisPanel: React.FC<NewsAnalysisPanelProps> = ({
               </div>
             ))}
           </div>
-        ) : (
+        ) : sentimentData ? (
           <div className="space-y-4">
-            {newsData.map((news, index) => (
-              <div key={index} className="border-b border-slate-700 pb-3 last:border-b-0">
-                <div className="flex items-start justify-between mb-2">
-                  <h4 className="text-white font-medium text-sm leading-tight flex-1">
-                    {news.title}
-                  </h4>
-                  <div className={`ml-2 ${getSentimentColor(news.sentiment)}`}>
-                    {getSentimentIcon(news.sentiment)}
-                  </div>
-                </div>
-                <p className="text-slate-400 text-xs mb-2">{news.summary}</p>
-                <div className="flex items-center justify-between text-xs">
-                  <span className="text-slate-500">{news.source}</span>
-                  <span className="text-slate-500">{news.time}</span>
+            {/* Overall Sentiment Summary */}
+            <div className="p-3 bg-slate-700/30 rounded-lg">
+              <div className="flex items-center justify-between mb-2">
+                <span className="text-white font-medium">Overall Sentiment</span>
+                <div className={`flex items-center space-x-1 ${getSentimentColor(sentimentData.sentiment || sentimentData.score)}`}>
+                  {getSentimentIcon(sentimentData.sentiment || sentimentData.score)}
+                  <span className="font-medium">
+                    {sentimentData.sentiment ? 
+                      sentimentData.sentiment.charAt(0).toUpperCase() + sentimentData.sentiment.slice(1) :
+                      `${((sentimentData.score || 0) * 100).toFixed(0)}%`
+                    }
+                  </span>
                 </div>
               </div>
-            ))}
+              {sentimentData.confidence && (
+                <div className="text-sm text-slate-400">
+                  Confidence: {(sentimentData.confidence * 100).toFixed(0)}%
+                </div>
+              )}
+              {sentimentData.summary && (
+                <p className="text-sm text-slate-300 mt-2">{sentimentData.summary}</p>
+              )}
+            </div>
+
+            {/* Recent Articles */}
+            {sentimentData.articles && sentimentData.articles.length > 0 && (
+              <div className="space-y-3">
+                <h4 className="text-white font-medium">Recent News Articles</h4>
+                {sentimentData.articles.slice(0, detailed ? 10 : 3).map((article, index) => (
+                  <div key={index} className="border-b border-slate-700 pb-3 last:border-b-0">
+                    <div className="flex items-start justify-between mb-2">
+                      <h5 className="text-white font-medium text-sm leading-tight flex-1">
+                        {article.headline}
+                      </h5>
+                      <div className={`ml-2 ${getSentimentColor(article.sentiment)}`}>
+                        {getSentimentIcon(article.sentiment)}
+                      </div>
+                    </div>
+                    <div className="flex items-center justify-between text-xs">
+                      <span className="text-slate-500">{article.source}</span>
+                      <div className="flex items-center space-x-2">
+                        <span className={getSentimentColor(article.sentiment)}>
+                          {typeof article.score === 'number' ? 
+                            `${(article.score * 100).toFixed(0)}%` : 
+                            article.sentiment}
+                        </span>
+                        <span className="text-slate-500">
+                          {article.publishedAt ? 
+                            new Date(article.publishedAt).toLocaleDateString() : 
+                            'Recent'}
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {/* Sentiment Trends */}
+            {sentimentData.trends && detailed && (
+              <div className="p-3 bg-slate-700/30 rounded-lg">
+                <h4 className="text-white font-medium mb-2">Sentiment Trends</h4>
+                <div className="grid grid-cols-2 gap-3 text-sm">
+                  <div className="flex items-center justify-between">
+                    <span className="text-slate-400">Daily:</span>
+                    <span className="text-slate-300">{sentimentData.trends.daily}</span>
+                  </div>
+                  <div className="flex items-center justify-between">
+                    <span className="text-slate-400">Weekly:</span>
+                    <span className="text-slate-300">{sentimentData.trends.weekly}</span>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* Named Entities */}
+            {sentimentData.entities && sentimentData.entities.length > 0 && detailed && (
+              <div className="p-3 bg-slate-700/30 rounded-lg">
+                <h4 className="text-white font-medium mb-2">Key Entities Mentioned</h4>
+                <div className="flex flex-wrap gap-2">
+                  {sentimentData.entities.slice(0, 10).map((entity, index) => (
+                    <Badge key={index} variant="outline" className="border-slate-600 text-slate-300">
+                      {entity.text} ({entity.count})
+                    </Badge>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+        ) : (
+          <div className="text-center text-slate-400 py-8">
+            <Newspaper className="h-12 w-12 mx-auto mb-4 opacity-50" />
+            <p>No news analysis data available</p>
+            <p className="text-sm">Click refresh to load data</p>
           </div>
         )}
       </CardContent>
