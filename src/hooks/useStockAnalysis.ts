@@ -10,81 +10,88 @@ export const useStockAnalysis = (symbol: string | null) => {
   const [volumeData, setVolumeData] = useState(null);
   const [predictionData, setPredictionData] = useState(null);
   const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const { toast } = useToast();
 
   const fetchAnalysis = async (analysisType: string, forceRefresh = false) => {
     if (!symbol) return;
 
     setLoading(true);
+    setError(null);
+    
     try {
       let response;
       switch (analysisType) {
         case 'technical':
           response = await StockAnalysisService.getTechnicalAnalysis(symbol, forceRefresh);
-          if (response.success && response.data) {
+          if (response.success && response.data && !response.data.error) {
             setTechnicalData(response.data);
             toast({
               title: "Technical Analysis Updated",
               description: `Fetched real technical data for ${symbol}`,
             });
+          } else {
+            throw new Error(response.data?.error || response.error || 'Technical analysis failed');
           }
           break;
         case 'sentiment':
           response = await StockAnalysisService.getSentimentAnalysis(symbol, forceRefresh);
-          if (response.success && response.data) {
+          if (response.success && response.data && !response.data.error) {
             setSentimentData(response.data);
             toast({
               title: "Sentiment Analysis Updated",
               description: `Analyzed news sentiment for ${symbol}`,
             });
+          } else {
+            throw new Error(response.data?.error || response.error || 'Sentiment analysis failed');
           }
           break;
         case 'options':
           response = await StockAnalysisService.getOptionsAnalysis(symbol, forceRefresh);
-          if (response.success && response.data) {
+          if (response.success && response.data && !response.data.error) {
             setOptionsData(response.data);
             toast({
               title: "Options Analysis Updated",
               description: `Fetched options data for ${symbol}`,
             });
+          } else {
+            throw new Error(response.data?.error || response.error || 'Options analysis failed');
           }
           break;
         case 'volume':
           response = await StockAnalysisService.getVolumeAnalysis(symbol, forceRefresh);
-          if (response.success && response.data) {
+          if (response.success && response.data && !response.data.error) {
             setVolumeData(response.data);
             toast({
               title: "Volume Analysis Updated",
               description: `Analyzed volume patterns for ${symbol}`,
             });
+          } else {
+            throw new Error(response.data?.error || response.error || 'Volume analysis failed');
           }
           break;
         case 'prediction':
           response = await StockAnalysisService.getPredictionAnalysis(symbol, forceRefresh);
-          if (response.success && response.data) {
+          if (response.success && response.data && !response.data.error) {
             setPredictionData(response.data);
             toast({
               title: "AI Predictions Updated",
               description: `Generated price predictions for ${symbol}`,
             });
+          } else {
+            throw new Error(response.data?.error || response.error || 'Prediction analysis failed');
           }
           break;
         default:
-          return;
-      }
-
-      if (!response?.success) {
-        toast({
-          title: "Analysis Error",
-          description: response?.error || "Failed to fetch analysis data",
-          variant: "destructive"
-        });
+          throw new Error(`Unknown analysis type: ${analysisType}`);
       }
     } catch (error) {
       console.error(`Error fetching ${analysisType} analysis:`, error);
+      const errorMessage = error instanceof Error ? error.message : 'Unknown error occurred';
+      setError(errorMessage);
       toast({
-        title: "Network Error",
-        description: "Failed to connect to analysis service",
+        title: "Analysis Error",
+        description: errorMessage,
         variant: "destructive"
       });
     } finally {
@@ -96,45 +103,59 @@ export const useStockAnalysis = (symbol: string | null) => {
     if (!symbol) return;
 
     setLoading(true);
+    setError(null);
+    
     try {
       const response = await StockAnalysisService.getComprehensiveAnalysis(symbol, forceRefresh);
       
       if (response.success && response.data) {
-        // Handle comprehensive analysis response structure
         const data = response.data;
         
+        // Handle each analysis type, checking for errors
         if (data.technical && !data.technical.error) {
           setTechnicalData(data.technical);
+        } else {
+          console.warn('Technical analysis failed:', data.technical?.error);
         }
+        
         if (data.sentiment && !data.sentiment.error) {
           setSentimentData(data.sentiment);
+        } else {
+          console.warn('Sentiment analysis failed:', data.sentiment?.error);
         }
+        
         if (data.options && !data.options.error) {
           setOptionsData(data.options);
+        } else {
+          console.warn('Options analysis failed:', data.options?.error);
         }
+        
         if (data.volume && !data.volume.error) {
           setVolumeData(data.volume);
+        } else {
+          console.warn('Volume analysis failed:', data.volume?.error);
         }
+        
         if (data.prediction && !data.prediction.error) {
           setPredictionData(data.prediction);
+        } else {
+          console.warn('Prediction analysis failed:', data.prediction?.error);
         }
         
         toast({
           title: "Analysis Complete",
-          description: `Updated comprehensive analysis for ${symbol}`,
+          description: `Updated analysis for ${symbol}`,
         });
       } else {
-        toast({
-          title: "Analysis Error",
-          description: response.error || "Failed to fetch comprehensive analysis",
-          variant: "destructive"
-        });
+        throw new Error(response.error || "Failed to fetch comprehensive analysis");
       }
     } catch (error) {
       console.error('Error fetching comprehensive analysis:', error);
+      const errorMessage = error instanceof Error ? error.message : 'Network error occurred';
+      setError(errorMessage);
       toast({
-        title: "Network Error",
-        description: "Failed to connect to analysis service",
+        title: "Analysis Error",
+        description: errorMessage,
         variant: "destructive"
       });
     } finally {
@@ -150,6 +171,7 @@ export const useStockAnalysis = (symbol: string | null) => {
       setOptionsData(null);
       setVolumeData(null);
       setPredictionData(null);
+      setError(null);
       
       // Fetch new analysis
       fetchAllAnalysis();
@@ -163,6 +185,7 @@ export const useStockAnalysis = (symbol: string | null) => {
     volumeData,
     predictionData,
     loading,
+    error,
     fetchAnalysis,
     fetchAllAnalysis,
     refreshAnalysis: () => fetchAllAnalysis(true)

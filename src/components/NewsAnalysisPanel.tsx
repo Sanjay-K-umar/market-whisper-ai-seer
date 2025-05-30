@@ -3,7 +3,7 @@ import React from 'react';
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Newspaper, TrendingUp, TrendingDown, Calendar, RefreshCw } from 'lucide-react';
+import { Newspaper, TrendingUp, TrendingDown, Calendar, RefreshCw, AlertTriangle } from 'lucide-react';
 import { useStockAnalysis } from '@/hooks/useStockAnalysis';
 
 interface NewsAnalysisPanelProps {
@@ -15,12 +15,12 @@ export const NewsAnalysisPanel: React.FC<NewsAnalysisPanelProps> = ({
   symbol,
   detailed = false
 }) => {
-  const { sentimentData, loading, fetchAnalysis } = useStockAnalysis(symbol);
+  const { sentimentData, loading, error, fetchAnalysis } = useStockAnalysis(symbol);
 
   const getSentimentColor = (sentiment: string | number) => {
     if (typeof sentiment === 'number') {
-      if (sentiment > 0.3) return 'text-green-400';
-      if (sentiment < -0.3) return 'text-red-400';
+      if (sentiment > 0.1) return 'text-green-400';
+      if (sentiment < -0.1) return 'text-red-400';
       return 'text-yellow-400';
     }
     if (sentiment === 'positive') return 'text-green-400';
@@ -30,8 +30,8 @@ export const NewsAnalysisPanel: React.FC<NewsAnalysisPanelProps> = ({
 
   const getSentimentIcon = (sentiment: string | number) => {
     if (typeof sentiment === 'number') {
-      if (sentiment > 0.3) return <TrendingUp className="h-4 w-4" />;
-      if (sentiment < -0.3) return <TrendingDown className="h-4 w-4" />;
+      if (sentiment > 0.1) return <TrendingUp className="h-4 w-4" />;
+      if (sentiment < -0.1) return <TrendingDown className="h-4 w-4" />;
       return <Calendar className="h-4 w-4" />;
     }
     if (sentiment === 'positive') return <TrendingUp className="h-4 w-4" />;
@@ -41,6 +41,22 @@ export const NewsAnalysisPanel: React.FC<NewsAnalysisPanelProps> = ({
 
   const handleRefresh = () => {
     fetchAnalysis('sentiment', true);
+  };
+
+  const formatSentimentScore = (score: number | undefined) => {
+    if (score === undefined || score === null || isNaN(score)) return '0%';
+    return `${(score * 100).toFixed(0)}%`;
+  };
+
+  const formatDate = (dateStr: string | number) => {
+    try {
+      if (typeof dateStr === 'number') {
+        return new Date(dateStr * 1000).toLocaleDateString();
+      }
+      return new Date(dateStr).toLocaleDateString();
+    } catch {
+      return 'Recent';
+    }
   };
 
   return (
@@ -58,7 +74,7 @@ export const NewsAnalysisPanel: React.FC<NewsAnalysisPanelProps> = ({
                 Sentiment: {sentimentData.sentiment === 'positive' ? 'Positive' : 
                            sentimentData.sentiment === 'negative' ? 'Negative' : 
                            sentimentData.sentiment === 'neutral' ? 'Neutral' :
-                           `${((sentimentData.score || 0) * 100).toFixed(0)}%`}
+                           formatSentimentScore(sentimentData.score)}
               </Badge>
             )}
           </div>
@@ -82,6 +98,15 @@ export const NewsAnalysisPanel: React.FC<NewsAnalysisPanelProps> = ({
               </div>
             ))}
           </div>
+        ) : error ? (
+          <div className="text-center text-slate-400 py-8">
+            <AlertTriangle className="h-12 w-12 mx-auto mb-4 text-red-400" />
+            <p className="text-red-400">Error loading news data</p>
+            <p className="text-sm text-slate-500">{error}</p>
+            <Button variant="outline" onClick={handleRefresh} className="mt-4">
+              Retry
+            </Button>
+          </div>
         ) : sentimentData ? (
           <div className="space-y-4">
             {/* Overall Sentiment Summary */}
@@ -93,12 +118,12 @@ export const NewsAnalysisPanel: React.FC<NewsAnalysisPanelProps> = ({
                   <span className="font-medium">
                     {sentimentData.sentiment ? 
                       sentimentData.sentiment.charAt(0).toUpperCase() + sentimentData.sentiment.slice(1) :
-                      `${((sentimentData.score || 0) * 100).toFixed(0)}%`
+                      formatSentimentScore(sentimentData.score)
                     }
                   </span>
                 </div>
               </div>
-              {sentimentData.confidence && (
+              {sentimentData.confidence !== undefined && (
                 <div className="text-sm text-slate-400">
                   Confidence: {(sentimentData.confidence * 100).toFixed(0)}%
                 </div>
@@ -127,12 +152,12 @@ export const NewsAnalysisPanel: React.FC<NewsAnalysisPanelProps> = ({
                       <div className="flex items-center space-x-2">
                         <span className={getSentimentColor(article.sentiment)}>
                           {typeof article.score === 'number' ? 
-                            `${(article.score * 100).toFixed(0)}%` : 
+                            formatSentimentScore(article.score) : 
                             article.sentiment}
                         </span>
                         <span className="text-slate-500">
                           {article.publishedAt ? 
-                            new Date(article.publishedAt).toLocaleDateString() : 
+                            formatDate(article.publishedAt) : 
                             'Recent'}
                         </span>
                       </div>
@@ -149,11 +174,11 @@ export const NewsAnalysisPanel: React.FC<NewsAnalysisPanelProps> = ({
                 <div className="grid grid-cols-2 gap-3 text-sm">
                   <div className="flex items-center justify-between">
                     <span className="text-slate-400">Daily:</span>
-                    <span className="text-slate-300">{sentimentData.trends.daily}</span>
+                    <span className="text-slate-300 capitalize">{sentimentData.trends.daily}</span>
                   </div>
                   <div className="flex items-center justify-between">
                     <span className="text-slate-400">Weekly:</span>
-                    <span className="text-slate-300">{sentimentData.trends.weekly}</span>
+                    <span className="text-slate-300 capitalize">{sentimentData.trends.weekly}</span>
                   </div>
                 </div>
               </div>
