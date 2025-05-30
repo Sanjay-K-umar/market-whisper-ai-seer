@@ -1,102 +1,59 @@
 
-import React, { useState, useEffect } from 'react';
+import React from 'react';
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
-import { Brain, Target, TrendingUp, AlertTriangle } from 'lucide-react';
+import { Brain, Target, TrendingUp, AlertTriangle, RefreshCw } from 'lucide-react';
+import { useStockAnalysis } from '@/hooks/useStockAnalysis';
 
 interface PredictionPanelProps {
   symbol: string;
 }
 
 export const PredictionPanel: React.FC<PredictionPanelProps> = ({ symbol }) => {
-  const [predictions, setPredictions] = useState<any>(null);
-  const [loading, setLoading] = useState(true);
-
-  useEffect(() => {
-    const fetchPredictions = async () => {
-      setLoading(true);
-      // Mock data for now - replace with actual AI model predictions
-      setTimeout(() => {
-        setPredictions({
-          shortTerm: {
-            timeframe: '1 Day',
-            direction: 'bullish',
-            confidence: 73,
-            targetPrice: 187.50,
-            probability: 0.73,
-            factors: ['Technical momentum', 'Volume surge', 'News sentiment']
-          },
-          mediumTerm: {
-            timeframe: '1 Week',
-            direction: 'bullish',
-            confidence: 68,
-            targetPrice: 192.00,
-            probability: 0.68,
-            factors: ['Earnings momentum', 'Sector rotation', 'Options flow']
-          },
-          longTerm: {
-            timeframe: '1 Month',
-            direction: 'neutral',
-            confidence: 54,
-            targetPrice: 188.00,
-            probability: 0.54,
-            factors: ['Market uncertainty', 'Economic indicators', 'Volatility']
-          },
-          signals: [
-            {
-              type: 'entry',
-              strength: 'strong',
-              price: 185.20,
-              reason: 'Golden cross formation with high volume confirmation',
-              confidence: 85
-            },
-            {
-              type: 'exit',
-              strength: 'medium',
-              price: 192.00,
-              reason: 'Approaching resistance with diverging RSI',
-              confidence: 67
-            }
-          ],
-          riskFactors: [
-            { factor: 'Market volatility', impact: 'high', probability: 0.3 },
-            { factor: 'Sector weakness', impact: 'medium', probability: 0.2 },
-            { factor: 'Economic data', impact: 'medium', probability: 0.4 }
-          ]
-        });
-        setLoading(false);
-      }, 1500);
-    };
-
-    fetchPredictions();
-  }, [symbol]);
+  const { predictionData, loading, error, fetchAnalysis } = useStockAnalysis(symbol);
 
   const getDirectionColor = (direction: string) => {
-    switch (direction) {
-      case 'bullish': return 'text-green-400 border-green-400';
-      case 'bearish': return 'text-red-400 border-red-400';
-      default: return 'text-yellow-400 border-yellow-400';
+    switch (direction?.toLowerCase()) {
+      case 'bullish': 
+      case 'positive': 
+        return 'text-green-400 border-green-400';
+      case 'bearish': 
+      case 'negative': 
+        return 'text-red-400 border-red-400';
+      default: 
+        return 'text-yellow-400 border-yellow-400';
     }
   };
 
-  const getSignalColor = (strength: string) => {
-    switch (strength) {
-      case 'strong': return 'border-green-400 text-green-400';
-      case 'medium': return 'border-yellow-400 text-yellow-400';
-      default: return 'border-red-400 text-red-400';
-    }
+  const handleRefresh = () => {
+    fetchAnalysis('prediction', true);
+  };
+
+  const formatConfidence = (confidence: number) => {
+    return Math.round(confidence * 100);
   };
 
   return (
     <Card className="bg-slate-800/50 border-slate-700">
       <CardHeader>
-        <CardTitle className="text-white flex items-center space-x-2">
-          <Brain className="h-5 w-5" />
-          <span>AI Predictions</span>
-          <Badge variant="outline" className="ml-auto border-purple-400 text-purple-400">
-            Multi-Model
-          </Badge>
+        <CardTitle className="text-white flex items-center justify-between">
+          <div className="flex items-center space-x-2">
+            <Brain className="h-5 w-5" />
+            <span>AI Predictions</span>
+            <Badge variant="outline" className="border-purple-400 text-purple-400">
+              Multi-Model
+            </Badge>
+          </div>
+          <Button 
+            variant="ghost" 
+            size="sm" 
+            onClick={handleRefresh}
+            disabled={loading}
+          >
+            <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />
+          </Button>
         </CardTitle>
       </CardHeader>
       <CardContent>
@@ -110,90 +67,169 @@ export const PredictionPanel: React.FC<PredictionPanelProps> = ({ symbol }) => {
               </div>
             ))}
           </div>
-        ) : (
+        ) : error ? (
+          <div className="text-center text-slate-400 py-8">
+            <AlertTriangle className="h-12 w-12 mx-auto mb-4 text-red-400" />
+            <p className="text-red-400">Error loading prediction data</p>
+            <p className="text-sm text-slate-500">{error}</p>
+            <Button variant="outline" onClick={handleRefresh} className="mt-4">
+              Retry
+            </Button>
+          </div>
+        ) : predictionData ? (
           <div className="space-y-6">
-            {/* Time-based Predictions */}
-            <div className="space-y-4">
-              {[predictions.shortTerm, predictions.mediumTerm, predictions.longTerm].map((pred, index) => (
-                <div key={index} className="p-4 bg-slate-700/30 rounded-lg">
-                  <div className="flex items-center justify-between mb-3">
-                    <div className="flex items-center space-x-3">
-                      <h4 className="text-white font-medium">{pred.timeframe}</h4>
-                      <Badge variant="outline" className={getDirectionColor(pred.direction)}>
-                        {pred.direction}
-                      </Badge>
-                    </div>
-                    <div className="text-right">
-                      <div className="text-white font-bold">${pred.targetPrice}</div>
-                      <div className="text-xs text-slate-400">Target</div>
-                    </div>
-                  </div>
-                  
-                  <div className="mb-3">
-                    <div className="flex items-center justify-between text-sm mb-1">
-                      <span className="text-slate-400">Confidence</span>
-                      <span className="text-white">{pred.confidence}%</span>
-                    </div>
-                    <Progress value={pred.confidence} className="h-2" />
-                  </div>
-
-                  <div className="flex flex-wrap gap-1">
-                    {pred.factors.map((factor: string, fIndex: number) => (
-                      <Badge key={fIndex} variant="secondary" className="text-xs">
-                        {factor}
-                      </Badge>
-                    ))}
-                  </div>
-                </div>
-              ))}
-            </div>
-
-            {/* Trading Signals */}
-            <div>
-              <h4 className="text-white font-medium mb-3 flex items-center">
-                <Target className="h-4 w-4 mr-2" />
-                Trading Signals
-              </h4>
-              <div className="space-y-3">
-                {predictions.signals.map((signal: any, index: number) => (
-                  <div key={index} className="p-3 bg-slate-700/30 rounded-lg">
-                    <div className="flex items-center justify-between mb-2">
-                      <div className="flex items-center space-x-2">
-                        <Badge variant="outline" className={getSignalColor(signal.strength)}>
-                          {signal.type.toUpperCase()}
+            {/* Main Predictions */}
+            {predictionData.predictions && (
+              <div className="space-y-4">
+                <h4 className="text-white font-medium">Price Predictions</h4>
+                
+                {/* Next Day */}
+                {predictionData.predictions.nextDay && (
+                  <div className="p-4 bg-slate-700/30 rounded-lg">
+                    <div className="flex items-center justify-between mb-3">
+                      <div className="flex items-center space-x-3">
+                        <h5 className="text-white font-medium">Next Day</h5>
+                        <Badge variant="outline" className="border-blue-400 text-blue-400">
+                          Short-term
                         </Badge>
-                        <span className="text-white font-medium">${signal.price}</span>
                       </div>
-                      <div className="text-sm text-slate-300">{signal.confidence}%</div>
+                      <div className="text-right">
+                        <div className="text-white font-bold">
+                          ${predictionData.predictions.nextDay.toFixed(2)}
+                        </div>
+                        <div className="text-xs text-slate-400">Target</div>
+                      </div>
                     </div>
-                    <p className="text-sm text-slate-400">{signal.reason}</p>
+                    
+                    {predictionData.confidence && (
+                      <div className="mb-3">
+                        <div className="flex items-center justify-between text-sm mb-1">
+                          <span className="text-slate-400">Confidence</span>
+                          <span className="text-white">{formatConfidence(predictionData.confidence)}%</span>
+                        </div>
+                        <Progress value={formatConfidence(predictionData.confidence)} className="h-2" />
+                      </div>
+                    )}
                   </div>
-                ))}
-              </div>
-            </div>
+                )}
 
-            {/* Risk Assessment */}
-            <div>
-              <h4 className="text-white font-medium mb-3 flex items-center">
-                <AlertTriangle className="h-4 w-4 mr-2" />
-                Risk Factors
-              </h4>
-              <div className="space-y-2">
-                {predictions.riskFactors.map((risk: any, index: number) => (
-                  <div key={index} className="flex items-center justify-between p-2 bg-slate-700/20 rounded">
-                    <div className="flex items-center space-x-3">
-                      <span className="text-slate-300 text-sm">{risk.factor}</span>
-                      <Badge variant="outline" className="text-xs border-orange-400 text-orange-400">
-                        {risk.impact}
-                      </Badge>
+                {/* Next Week */}
+                {predictionData.predictions.nextWeek && (
+                  <div className="p-4 bg-slate-700/30 rounded-lg">
+                    <div className="flex items-center justify-between mb-3">
+                      <div className="flex items-center space-x-3">
+                        <h5 className="text-white font-medium">Next Week</h5>
+                        <Badge variant="outline" className="border-yellow-400 text-yellow-400">
+                          Medium-term
+                        </Badge>
+                      </div>
+                      <div className="text-right">
+                        <div className="text-white font-bold">
+                          ${predictionData.predictions.nextWeek.toFixed(2)}
+                        </div>
+                        <div className="text-xs text-slate-400">Target</div>
+                      </div>
                     </div>
-                    <div className="text-sm text-slate-400">
-                      {(risk.probability * 100).toFixed(0)}%
-                    </div>
+                    
+                    {predictionData.confidence && (
+                      <div className="mb-3">
+                        <div className="flex items-center justify-between text-sm mb-1">
+                          <span className="text-slate-400">Confidence</span>
+                          <span className="text-white">{Math.max(formatConfidence(predictionData.confidence) - 10, 0)}%</span>
+                        </div>
+                        <Progress value={Math.max(formatConfidence(predictionData.confidence) - 10, 0)} className="h-2" />
+                      </div>
+                    )}
                   </div>
-                ))}
+                )}
+
+                {/* Next Month */}
+                {predictionData.predictions.nextMonth && (
+                  <div className="p-4 bg-slate-700/30 rounded-lg">
+                    <div className="flex items-center justify-between mb-3">
+                      <div className="flex items-center space-x-3">
+                        <h5 className="text-white font-medium">Next Month</h5>
+                        <Badge variant="outline" className="border-purple-400 text-purple-400">
+                          Long-term
+                        </Badge>
+                      </div>
+                      <div className="text-right">
+                        <div className="text-white font-bold">
+                          ${predictionData.predictions.nextMonth.toFixed(2)}
+                        </div>
+                        <div className="text-xs text-slate-400">Target</div>
+                      </div>
+                    </div>
+                    
+                    {predictionData.confidence && (
+                      <div className="mb-3">
+                        <div className="flex items-center justify-between text-sm mb-1">
+                          <span className="text-slate-400">Confidence</span>
+                          <span className="text-white">{Math.max(formatConfidence(predictionData.confidence) - 20, 0)}%</span>
+                        </div>
+                        <Progress value={Math.max(formatConfidence(predictionData.confidence) - 20, 0)} className="h-2" />
+                      </div>
+                    )}
+                  </div>
+                )}
               </div>
+            )}
+
+            {/* Feature Importance */}
+            {predictionData.featureImportance && (
+              <div>
+                <h4 className="text-white font-medium mb-3 flex items-center">
+                  <Target className="h-4 w-4 mr-2" />
+                  Model Features
+                </h4>
+                <div className="space-y-2">
+                  {Object.entries(predictionData.featureImportance).map(([feature, importance]: [string, any]) => (
+                    <div key={feature} className="flex items-center justify-between p-2 bg-slate-700/20 rounded">
+                      <span className="text-slate-300 text-sm capitalize">{feature}</span>
+                      <div className="flex items-center space-x-2">
+                        <div className="w-20 bg-slate-600 rounded-full h-2">
+                          <div 
+                            className="bg-gradient-to-r from-purple-500 to-pink-500 h-2 rounded-full"
+                            style={{ width: `${importance * 100}%` }}
+                          />
+                        </div>
+                        <span className="text-sm text-slate-400 w-8">
+                          {Math.round(importance * 100)}%
+                        </span>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {/* Models Used */}
+            {predictionData.models && predictionData.models.length > 0 && (
+              <div className="p-3 bg-slate-700/30 rounded-lg">
+                <h4 className="text-white font-medium mb-2">Models Used</h4>
+                <div className="flex flex-wrap gap-2">
+                  {predictionData.models.map((model: string, index: number) => (
+                    <Badge key={index} variant="secondary" className="text-xs">
+                      {model}
+                    </Badge>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {/* Summary */}
+            <div className="p-3 bg-slate-700/30 rounded-lg">
+              <h4 className="text-white font-medium mb-2">Analysis Summary</h4>
+              <p className="text-sm text-slate-300">
+                {predictionData.summary || `AI models predict price movement with ${formatConfidence(predictionData.confidence || 0.5)}% confidence based on technical indicators and market data.`}
+              </p>
             </div>
+          </div>
+        ) : (
+          <div className="text-center text-slate-400 py-8">
+            <Brain className="h-12 w-12 mx-auto mb-4 opacity-50" />
+            <p>No prediction data available</p>
+            <p className="text-sm">Click refresh to load predictions</p>
           </div>
         )}
       </CardContent>
