@@ -204,6 +204,30 @@ export class StockAnalysisService {
     });
   }
 
+  static async getGammaAnalysis(symbol: string, forceRefresh = false): Promise<StockAnalysisResponse> {
+    return this.getAnalysis({
+      symbol,
+      analysisType: 'gamma',
+      forceRefresh
+    });
+  }
+
+  static async getCatalystAnalysis(symbol: string, forceRefresh = false): Promise<StockAnalysisResponse> {
+    return this.getAnalysis({
+      symbol,
+      analysisType: 'catalyst',
+      forceRefresh
+    });
+  }
+
+  static async getTradingRecommendations(symbol: string, forceRefresh = false): Promise<StockAnalysisResponse> {
+    return this.getAnalysis({
+      symbol,
+      analysisType: 'trading',
+      forceRefresh
+    });
+  }
+
   static async getComprehensiveAnalysis(symbol: string, forceRefresh = false): Promise<StockAnalysisResponse> {
     return this.getAnalysis({
       symbol,

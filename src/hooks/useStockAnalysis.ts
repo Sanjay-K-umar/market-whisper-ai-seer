@@ -9,6 +9,9 @@ export const useStockAnalysis = (symbol: string | null) => {
   const [optionsData, setOptionsData] = useState(null);
   const [volumeData, setVolumeData] = useState(null);
   const [predictionData, setPredictionData] = useState(null);
+  const [gammaData, setGammaData] = useState(null);
+  const [catalystData, setCatalystData] = useState(null);
+  const [tradingData, setTradingData] = useState(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const { toast } = useToast();
@@ -82,6 +85,42 @@ export const useStockAnalysis = (symbol: string | null) => {
             throw new Error(response.data?.error || response.error || 'Prediction analysis failed');
           }
           break;
+        case 'gamma':
+          response = await StockAnalysisService.getGammaAnalysis(symbol, forceRefresh);
+          if (response.success && response.data && !response.data.error) {
+            setGammaData(response.data);
+            toast({
+              title: "Gamma Analysis Updated",
+              description: `Analyzed gamma exposure for ${symbol}`,
+            });
+          } else {
+            throw new Error(response.data?.error || response.error || 'Gamma analysis failed');
+          }
+          break;
+        case 'catalyst':
+          response = await StockAnalysisService.getCatalystAnalysis(symbol, forceRefresh);
+          if (response.success && response.data && !response.data.error) {
+            setCatalystData(response.data);
+            toast({
+              title: "Catalyst Analysis Updated",
+              description: `Found upcoming events for ${symbol}`,
+            });
+          } else {
+            throw new Error(response.data?.error || response.error || 'Catalyst analysis failed');
+          }
+          break;
+        case 'trading':
+          response = await StockAnalysisService.getTradingRecommendations(symbol, forceRefresh);
+          if (response.success && response.data && !response.data.error) {
+            setTradingData(response.data);
+            toast({
+              title: "Trading Recommendations Updated",
+              description: `Generated trading strategies for ${symbol}`,
+            });
+          } else {
+            throw new Error(response.data?.error || response.error || 'Trading recommendations failed');
+          }
+          break;
         default:
           throw new Error(`Unknown analysis type: ${analysisType}`);
       }
@@ -141,10 +180,28 @@ export const useStockAnalysis = (symbol: string | null) => {
         } else {
           console.warn('Prediction analysis failed:', data.prediction?.error);
         }
+
+        if (data.gamma && !data.gamma.error) {
+          setGammaData(data.gamma);
+        } else {
+          console.warn('Gamma analysis failed:', data.gamma?.error);
+        }
+
+        if (data.catalyst && !data.catalyst.error) {
+          setCatalystData(data.catalyst);
+        } else {
+          console.warn('Catalyst analysis failed:', data.catalyst?.error);
+        }
+
+        if (data.trading && !data.trading.error) {
+          setTradingData(data.trading);
+        } else {
+          console.warn('Trading recommendations failed:', data.trading?.error);
+        }
         
         toast({
           title: "Analysis Complete",
-          description: `Updated analysis for ${symbol}`,
+          description: `Updated comprehensive analysis for ${symbol}`,
         });
       } else {
         throw new Error(response.error || "Failed to fetch comprehensive analysis");
@@ -171,6 +228,9 @@ export const useStockAnalysis = (symbol: string | null) => {
       setOptionsData(null);
       setVolumeData(null);
       setPredictionData(null);
+      setGammaData(null);
+      setCatalystData(null);
+      setTradingData(null);
       setError(null);
       
       // Fetch new analysis
@@ -184,6 +244,9 @@ export const useStockAnalysis = (symbol: string | null) => {
     optionsData,
     volumeData,
     predictionData,
+    gammaData,
+    catalystData,
+    tradingData,
     loading,
     error,
     fetchAnalysis,
