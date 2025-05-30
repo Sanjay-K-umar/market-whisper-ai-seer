@@ -16,10 +16,15 @@ import { useStockAnalysis } from "@/hooks/useStockAnalysis";
 
 const Index = () => {
   const [selectedStock, setSelectedStock] = useState<string | null>(null);
+  const [watchlist, setWatchlist] = useState<string[]>([]);
   const { refreshAnalysis, loading } = useStockAnalysis(selectedStock);
 
   const handleStockSelect = (symbol: string) => {
     setSelectedStock(symbol);
+  };
+
+  const handleUpdateWatchlist = (newWatchlist: string[]) => {
+    setWatchlist(newWatchlist);
   };
 
   const handleRefreshAll = () => {
@@ -63,8 +68,15 @@ const Index = () => {
         <div className="grid grid-cols-12 gap-6">
           {/* Left Column - Search and Watchlist */}
           <div className="col-span-12 lg:col-span-3 space-y-6">
-            <StockSearchWidget onStockSelect={handleStockSelect} />
-            <WatchlistPanel />
+            <StockSearchWidget 
+              selectedStock={selectedStock || ''} 
+              onStockSelect={handleStockSelect} 
+            />
+            <WatchlistPanel 
+              watchlist={watchlist}
+              onStockSelect={handleStockSelect}
+              onUpdateWatchlist={handleUpdateWatchlist}
+            />
           </div>
 
           {/* Main Content */}

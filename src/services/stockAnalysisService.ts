@@ -3,7 +3,7 @@ import { supabase } from "@/integrations/supabase/client";
 
 export interface StockAnalysisRequest {
   symbol: string;
-  analysisType: 'technical' | 'sentiment' | 'options' | 'volume' | 'prediction' | 'comprehensive';
+  analysisType: 'technical' | 'sentiment' | 'options' | 'volume' | 'prediction' | 'gamma' | 'catalyst' | 'trading' | 'comprehensive';
   forceRefresh?: boolean;
 }
 
