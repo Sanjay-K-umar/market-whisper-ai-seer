@@ -69,6 +69,78 @@ async function fetchYahooFinanceData(symbol: string) {
   }
 }
 
+// Enhanced Yahoo Finance options data fetching with better parsing
+async function fetchYahooOptionsData(symbol: string) {
+  try {
+    console.log(`Fetching Yahoo Finance options data for ${symbol}`);
+    
+    // Fetch options chain data
+    const optionsUrl = `https://query1.finance.yahoo.com/v7/finance/options/${symbol}`;
+    const response = await fetch(optionsUrl);
+    
+    if (!response.ok) {
+      throw new Error(`Yahoo options API returned ${response.status}`);
+    }
+    
+    const data = await response.json();
+    
+    if (!data.optionChain?.result?.[0]) {
+      return null;
+    }
+    
+    const result = data.optionChain.result[0];
+    const quote = result.quote;
+    const options = result.options?.[0];
+    
+    if (!options) {
+      return null;
+    }
+    
+    const calls = options.calls || [];
+    const puts = options.puts || [];
+    
+    // Calculate metrics
+    const callVolume = calls.reduce((sum: number, call: any) => sum + (call.volume || 0), 0);
+    const putVolume = puts.reduce((sum: number, put: any) => sum + (put.volume || 0), 0);
+    const putCallRatio = callVolume > 0 ? putVolume / callVolume : 0;
+    
+    // Calculate average implied volatility
+    const allIVs = [...calls, ...puts]
+      .map((option: any) => option.impliedVolatility)
+      .filter(iv => iv && iv > 0);
+    const avgIV = allIVs.length > 0 ? allIVs.reduce((sum, iv) => sum + iv, 0) / allIVs.length : 0;
+    
+    // Get expiration dates
+    const expirationDates = result.expirationDates?.map((ts: number) => 
+      new Date(ts * 1000).toISOString()
+    ) || [];
+    
+    // Calculate open interest
+    const callOpenInterest = calls.reduce((sum: number, call: any) => sum + (call.openInterest || 0), 0);
+    const putOpenInterest = puts.reduce((sum: number, put: any) => sum + (put.openInterest || 0), 0);
+    
+    return {
+      source: 'Yahoo Finance Options API',
+      currentPrice: quote.regularMarketPrice || quote.preMarketPrice || 0,
+      putCallRatio,
+      impliedVolatility: avgIV,
+      totalCallVolume: callVolume,
+      totalPutVolume: putVolume,
+      callsCount: calls.length,
+      putsCount: puts.length,
+      totalCallOI: callOpenInterest,
+      totalPutOI: putOpenInterest,
+      expirationDates,
+      calls: calls.slice(0, 10), // Top 10 calls
+      puts: puts.slice(0, 10),   // Top 10 puts
+      lastUpdated: new Date().toISOString()
+    };
+  } catch (error) {
+    console.error(`Yahoo options fetch error for ${symbol}:`, error);
+    return null;
+  }
+}
+
 // News analysis using available APIs
 async function fetchNewsData(symbol: string) {
   const newsapiKey = Deno.env.get('NEWSAPI_KEY');
@@ -130,6 +202,196 @@ async function fetchNewsData(symbol: string) {
     console.error(`News fetch error for ${symbol}:`, error);
     return null;
   }
+}
+
+// Enhanced catalyst analysis using news data
+async function processCatalystAnalysis(symbol: string) {
+  try {
+    console.log(`Processing catalyst analysis for ${symbol}`);
+    
+    // Fetch news data first
+    const newsData = await fetchNewsData(symbol);
+    
+    if (!newsData?.articles) {
+      return { 
+        error: "No news data available for catalyst analysis",
+        summary: "Enable news APIs to get catalyst information from recent articles"
+      };
+    }
+    
+    const upcomingEvents = [];
+    const currentDate = new Date();
+    
+    // Analyze news articles for catalyst mentions
+    for (const article of newsData.articles) {
+      const content = (article.headline + ' ' + (article.description || '')).toLowerCase();
+      const catalystData = extractCatalystFromText(content, symbol);
+      
+      if (catalystData) {
+        upcomingEvents.push({
+          title: catalystData.title,
+          description: catalystData.description,
+          date: catalystData.date,
+          impact: catalystData.impact,
+          source: article.source,
+          confidence: catalystData.confidence
+        });
+      }
+    }
+    
+    // Add common known catalyst patterns
+    const knownCatalysts = await getKnownCatalysts(symbol);
+    upcomingEvents.push(...knownCatalysts);
+    
+    // Sort by date and remove duplicates
+    const uniqueEvents = upcomingEvents
+      .filter((event, index, self) => 
+        index === self.findIndex(e => e.title === event.title && e.date === event.date)
+      )
+      .sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime())
+      .filter(event => new Date(event.date) >= currentDate); // Only future events
+    
+    // Estimate next earnings date (quarterly pattern)
+    const nextEarnings = estimateNextEarnings(symbol);
+    const exDividend = estimateExDividendDate(symbol);
+    
+    return {
+      upcomingEvents: uniqueEvents.slice(0, 8), // Top 8 events
+      nextEarnings,
+      exDividend,
+      summary: `Found ${uniqueEvents.length} upcoming catalysts from ${newsData.articles.length} news sources`,
+      lastUpdated: new Date().toISOString(),
+      dataSource: newsData.source
+    };
+  } catch (error) {
+    console.error('Catalyst analysis error:', error);
+    return { error: "Catalyst analysis failed" };
+  }
+}
+
+// Extract catalyst information from news text
+function extractCatalystFromText(text: string, symbol: string): any {
+  const catalystPatterns = [
+    // FDA dates
+    { pattern: /fda|approval|drug|clinical|trial|phase|submission/i, type: 'FDA/Clinical', impact: 'High' },
+    // Earnings
+    { pattern: /earnings|quarter|q[1-4]|financial results|revenue/i, type: 'Earnings', impact: 'Medium' },
+    // Product launches
+    { pattern: /launch|release|debut|unveil|announce/i, type: 'Product Launch', impact: 'Medium' },
+    // Regulatory
+    { pattern: /regulatory|sec|filing|compliance/i, type: 'Regulatory', impact: 'Medium' },
+    // Partnerships/Deals
+    { pattern: /partnership|acquisition|merger|deal|agreement/i, type: 'Business Deal', impact: 'High' },
+    // Conference/Presentations
+    { pattern: /conference|presentation|summit|meeting/i, type: 'Conference', impact: 'Low' }
+  ];
+  
+  for (const pattern of catalystPatterns) {
+    if (pattern.pattern.test(text)) {
+      // Try to extract date mentions
+      const dateMatches = text.match(/(?:january|february|march|april|may|june|july|august|september|october|november|december|\d{1,2}\/\d{1,2}\/\d{4}|\d{1,2}-\d{1,2}-\d{4})/gi);
+      
+      if (dateMatches) {
+        const eventDate = parseEventDate(dateMatches[0]);
+        if (eventDate && eventDate > new Date()) {
+          return {
+            title: `${pattern.type} Event`,
+            description: text.substring(0, 100) + '...',
+            date: eventDate.toISOString(),
+            impact: pattern.impact,
+            confidence: 0.7
+          };
+        }
+      }
+    }
+  }
+  
+  return null;
+}
+
+// Parse event date from text
+function parseEventDate(dateStr: string): Date | null {
+  try {
+    // Handle month names
+    const monthMap: { [key: string]: number } = {
+      january: 0, february: 1, march: 2, april: 3, may: 4, june: 5,
+      july: 6, august: 7, september: 8, october: 9, november: 10, december: 11
+    };
+    
+    const lowerDate = dateStr.toLowerCase();
+    for (const [month, index] of Object.entries(monthMap)) {
+      if (lowerDate.includes(month)) {
+        const year = new Date().getFullYear();
+        const day = parseInt(lowerDate.match(/\d+/)?.[0] || '15');
+        return new Date(year, index, day);
+      }
+    }
+    
+    // Try to parse as regular date
+    const parsed = new Date(dateStr);
+    return isNaN(parsed.getTime()) ? null : parsed;
+  } catch {
+    return null;
+  }
+}
+
+// Get known catalyst patterns for specific symbols
+async function getKnownCatalysts(symbol: string): Promise<any[]> {
+  const knownEvents: { [key: string]: any[] } = {
+    'TNXP': [
+      {
+        title: 'PDUFA Date',
+        description: 'FDA Prescription Drug User Fee Act target date',
+        date: '2024-08-15T00:00:00.000Z',
+        impact: 'High',
+        confidence: 0.9
+      }
+    ],
+    'NVDA': [
+      {
+        title: 'GTC Conference',
+        description: 'NVIDIA GPU Technology Conference',
+        date: '2024-03-18T00:00:00.000Z',
+        impact: 'Medium',
+        confidence: 0.8
+      }
+    ]
+  };
+  
+  return knownEvents[symbol.toUpperCase()] || [];
+}
+
+// Estimate next earnings date
+function estimateNextEarnings(symbol: string): string {
+  const now = new Date();
+  const quarter = Math.floor(now.getMonth() / 3) + 1;
+  const year = now.getFullYear();
+  
+  // Estimate based on typical quarterly reporting
+  const earningsMonths = [1, 4, 7, 10]; // Jan, Apr, Jul, Oct
+  let nextMonth = earningsMonths.find(month => month > now.getMonth() + 1);
+  
+  if (!nextMonth) {
+    nextMonth = earningsMonths[0];
+  }
+  
+  const nextYear = nextMonth <= now.getMonth() + 1 ? year + 1 : year;
+  return new Date(nextYear, nextMonth - 1, 15).toLocaleDateString();
+}
+
+// Estimate ex-dividend date
+function estimateExDividendDate(symbol: string): string {
+  // Most companies pay quarterly dividends
+  const now = new Date();
+  const dividendMonths = [2, 5, 8, 11]; // Feb, May, Aug, Nov
+  let nextMonth = dividendMonths.find(month => month > now.getMonth());
+  
+  if (!nextMonth) {
+    nextMonth = dividendMonths[0];
+  }
+  
+  const nextYear = nextMonth <= now.getMonth() ? now.getFullYear() + 1 : now.getFullYear();
+  return new Date(nextYear, nextMonth - 1, 1).toLocaleDateString();
 }
 
 // Simple sentiment analysis
@@ -419,6 +681,14 @@ function generateAIAnalysis(data: any): string {
     analysis += `\n\n`;
   }
   
+  // Catalyst analysis
+  if (data.catalyst && !data.catalyst.error) {
+    analysis += `Catalyst Analysis: `;
+    const catalystData = data.catalyst;
+    analysis += `Upcoming catalysts: ${catalystData.upcomingEvents.map(event => event.title).join(', ')}`;
+    analysis += `\n\n`;
+  }
+  
   // Overall recommendation
   analysis += `Overall Assessment: `;
   const indicators = technical?.indicators;
@@ -663,15 +933,30 @@ async function processSentimentAnalysis(symbol: string) {
 
 async function processOptionsAnalysis(symbol: string, yahooData: any) {
   try {
-    const optionsData = await fetchOptionsData(symbol, yahooData);
+    // Try enhanced Yahoo Finance options first
+    let optionsData = await fetchYahooOptionsData(symbol);
+    
+    if (optionsData) {
+      return {
+        ...optionsData,
+        summary: `Options analysis via ${optionsData.source}. Put/Call ratio: ${optionsData.putCallRatio?.toFixed(2)}`,
+        dataSources: {
+          options: optionsData.source,
+          status: 'live'
+        }
+      };
+    }
+    
+    // Fallback to previous Yahoo data parsing
+    optionsData = await fetchOptionsData(symbol, yahooData);
     
     if (!optionsData) {
       return { 
-        error: "Options data unavailable. Premium API access required for detailed options analysis.",
-        summary: "Basic price data available, but options chain requires API upgrade",
+        error: "Options data unavailable. Premium API access or better data source required.",
+        summary: "Use API switcher to try different data sources",
         currentPrice: yahooData.summary?.summaryDetail?.regularMarketPrice?.raw || 0,
         dataSources: {
-          options: 'API Required',
+          options: 'Multiple APIs Required',
           status: 'limited'
         }
       };

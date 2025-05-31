@@ -34,6 +34,12 @@ export const CatalystPanel: React.FC<CatalystPanelProps> = ({ symbol }) => {
     return diffDays;
   };
 
+  const getConfidenceColor = (confidence: number) => {
+    if (confidence >= 0.8) return 'text-green-400';
+    if (confidence >= 0.6) return 'text-yellow-400';
+    return 'text-red-400';
+  };
+
   return (
     <Card className="bg-slate-800/50 border-slate-700">
       <CardHeader>
@@ -51,6 +57,11 @@ export const CatalystPanel: React.FC<CatalystPanelProps> = ({ symbol }) => {
             <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />
           </Button>
         </CardTitle>
+        {catalystData?.dataSource && (
+          <div className="text-xs text-slate-400">
+            Source: {catalystData.dataSource} • Updated: {catalystData.lastUpdated ? new Date(catalystData.lastUpdated).toLocaleString() : 'N/A'}
+          </div>
+        )}
       </CardHeader>
       <CardContent>
         {loading ? (
@@ -70,6 +81,15 @@ export const CatalystPanel: React.FC<CatalystPanelProps> = ({ symbol }) => {
               Retry
             </Button>
           </div>
+        ) : catalystData?.error ? (
+          <div className="text-center text-slate-400 py-8">
+            <AlertCircle className="h-12 w-12 mx-auto mb-4 text-yellow-400" />
+            <p className="text-yellow-400 mb-4">{catalystData.error}</p>
+            <p className="text-sm text-slate-500">{catalystData.summary}</p>
+            <Button variant="outline" onClick={handleRefresh} className="mt-4">
+              Retry with News Analysis
+            </Button>
+          </div>
         ) : catalystData ? (
           <div className="space-y-6">
             {/* Upcoming Events */}
@@ -80,7 +100,7 @@ export const CatalystPanel: React.FC<CatalystPanelProps> = ({ symbol }) => {
                   Key Events
                 </h4>
                 <div className="space-y-3">
-                  {catalystData.upcomingEvents.slice(0, 5).map((event: any, index: number) => {
+                  {catalystData.upcomingEvents.slice(0, 6).map((event: any, index: number) => {
                     const daysUntil = getDaysUntil(event.date);
                     return (
                       <div key={index} className="p-3 bg-slate-700/30 rounded-lg">
@@ -88,17 +108,27 @@ export const CatalystPanel: React.FC<CatalystPanelProps> = ({ symbol }) => {
                           <div className="flex-1">
                             <h5 className="text-white font-medium">{event.title}</h5>
                             <p className="text-sm text-slate-300 mt-1">{event.description}</p>
+                            {event.source && (
+                              <p className="text-xs text-slate-500 mt-1">Source: {event.source}</p>
+                            )}
                           </div>
-                          <Badge 
-                            variant="outline" 
-                            className={`ml-2 ${getImpactColor(event.impact)}`}
-                          >
-                            {event.impact} Impact
-                          </Badge>
+                          <div className="ml-2 space-y-1">
+                            <Badge 
+                              variant="outline" 
+                              className={getImpactColor(event.impact)}
+                            >
+                              {event.impact} Impact
+                            </Badge>
+                            {event.confidence && (
+                              <div className={`text-xs ${getConfidenceColor(event.confidence)}`}>
+                                {(event.confidence * 100).toFixed(0)}% confidence
+                              </div>
+                            )}
+                          </div>
                         </div>
                         <div className="flex items-center justify-between text-xs">
-                          <span className="text-slate-400">{event.date}</span>
-                          <span className={`font-medium ${daysUntil <= 7 ? 'text-yellow-400' : 'text-slate-400'}`}>
+                          <span className="text-slate-400">{new Date(event.date).toLocaleDateString()}</span>
+                          <span className={`font-medium ${daysUntil <= 7 ? 'text-yellow-400' : daysUntil <= 30 ? 'text-blue-400' : 'text-slate-400'}`}>
                             {daysUntil === 0 ? 'Today' : 
                              daysUntil === 1 ? 'Tomorrow' : 
                              daysUntil > 0 ? `${daysUntil} days` : 
@@ -137,6 +167,19 @@ export const CatalystPanel: React.FC<CatalystPanelProps> = ({ symbol }) => {
                 {catalystData.summary || 'Monitor upcoming events for potential volatility and trading opportunities.'}
               </p>
             </div>
+
+            {/* Data Quality Notice */}
+            {catalystData.upcomingEvents && catalystData.upcomingEvents.length === 0 && (
+              <div className="border border-blue-500/30 rounded-lg p-3 bg-blue-500/5">
+                <div className="flex items-center space-x-2 mb-2">
+                  <Calendar className="h-4 w-4 text-blue-400" />
+                  <span className="text-blue-400 font-medium">No Immediate Catalysts Found</span>
+                </div>
+                <p className="text-xs text-slate-300">
+                  Check back regularly as new events are identified from news analysis and market data.
+                </p>
+              </div>
+            )}
           </div>
         ) : (
           <div className="text-center text-slate-400 py-8">

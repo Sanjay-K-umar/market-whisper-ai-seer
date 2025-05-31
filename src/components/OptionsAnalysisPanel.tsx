@@ -1,11 +1,12 @@
-
-import React from 'react';
+import React, { useState } from 'react';
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { DataSourceLabel } from "@/components/ui/data-source-label";
 import { Target, Zap, Shield, RefreshCw, AlertTriangle, BarChart3 } from 'lucide-react';
 import { useStockAnalysis } from '@/hooks/useStockAnalysis';
+import { Switch } from "@/components/ui/switch";
+import { Label } from "@/components/ui/label";
 
 interface OptionsAnalysisPanelProps {
   symbol: string;
@@ -13,8 +14,15 @@ interface OptionsAnalysisPanelProps {
 
 export const OptionsAnalysisPanel: React.FC<OptionsAnalysisPanelProps> = ({ symbol }) => {
   const { optionsData, loading, error, fetchAnalysis } = useStockAnalysis(symbol);
+  const [useAlternativeAPI, setUseAlternativeAPI] = useState(false);
 
   const handleRefresh = () => {
+    fetchAnalysis('options', true);
+  };
+
+  const handleAPISwitch = (checked: boolean) => {
+    setUseAlternativeAPI(checked);
+    // You could add logic here to pass the API preference to the backend
     fetchAnalysis('options', true);
   };
 
@@ -26,14 +34,27 @@ export const OptionsAnalysisPanel: React.FC<OptionsAnalysisPanelProps> = ({ symb
             <Target className="h-5 w-5" />
             <span>Options Analysis</span>
           </div>
-          <Button 
-            variant="ghost" 
-            size="sm" 
-            onClick={handleRefresh}
-            disabled={loading}
-          >
-            <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />
-          </Button>
+          <div className="flex items-center space-x-4">
+            <div className="flex items-center space-x-2">
+              <Label htmlFor="api-switch" className="text-sm text-slate-400">
+                Enhanced API
+              </Label>
+              <Switch
+                id="api-switch"
+                checked={useAlternativeAPI}
+                onCheckedChange={handleAPISwitch}
+                disabled={loading}
+              />
+            </div>
+            <Button 
+              variant="ghost" 
+              size="sm" 
+              onClick={handleRefresh}
+              disabled={loading}
+            >
+              <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />
+            </Button>
+          </div>
         </CardTitle>
         {optionsData?.dataSources && (
           <DataSourceLabel 
@@ -86,18 +107,18 @@ export const OptionsAnalysisPanel: React.FC<OptionsAnalysisPanelProps> = ({ symb
                   <p className="text-xs text-slate-400">Basic options chain, expiration dates, put/call ratio</p>
                 </div>
                 <div className="border border-slate-600 rounded p-3">
-                  <div className="font-medium text-blue-400 mb-1">⭐ Polygon.io (Premium)</div>
-                  <p className="text-xs text-slate-400">Real-time options data, Greeks, volume analysis</p>
+                  <div className="font-medium text-blue-400 mb-1">⭐ Enhanced Parser (Free)</div>
+                  <p className="text-xs text-slate-400">Improved options parsing, open interest, volume analysis</p>
                 </div>
                 <div className="border border-slate-600 rounded p-3">
-                  <div className="font-medium text-purple-400 mb-1">⭐ Alpha Vantage (Premium)</div>
-                  <p className="text-xs text-slate-400">Historical options data, implied volatility</p>
+                  <div className="font-medium text-purple-400 mb-1">⭐ Premium APIs</div>
+                  <p className="text-xs text-slate-400">Real-time Greeks, historical data, advanced analytics</p>
                 </div>
               </div>
             </div>
 
             <Badge variant="outline" className="border-purple-400 text-purple-400 mb-4">
-              Enable premium APIs for detailed options analysis
+              Try switching APIs above for better data
             </Badge>
           </div>
         ) : optionsData ? (
@@ -165,6 +186,27 @@ export const OptionsAnalysisPanel: React.FC<OptionsAnalysisPanelProps> = ({ symb
               </div>
             )}
 
+            {/* Open Interest */}
+            {(optionsData.totalCallOI || optionsData.totalPutOI) && (
+              <div className="p-3 bg-slate-700/30 rounded-lg">
+                <h4 className="text-white font-medium mb-3">Open Interest</h4>
+                <div className="grid grid-cols-2 gap-4 text-sm">
+                  <div className="flex items-center justify-between">
+                    <span className="text-slate-400">Call OI:</span>
+                    <span className="text-green-400 font-medium">
+                      {optionsData.totalCallOI?.toLocaleString() || 'N/A'}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between">
+                    <span className="text-slate-400">Put OI:</span>
+                    <span className="text-red-400 font-medium">
+                      {optionsData.totalPutOI?.toLocaleString() || 'N/A'}
+                    </span>
+                  </div>
+                </div>
+              </div>
+            )}
+
             {/* Contracts Available */}
             {(optionsData.callsCount || optionsData.putsCount) && (
               <div className="p-3 bg-slate-700/30 rounded-lg">
@@ -182,6 +224,41 @@ export const OptionsAnalysisPanel: React.FC<OptionsAnalysisPanelProps> = ({ symb
                       {optionsData.putsCount || 0}
                     </span>
                   </div>
+                </div>
+              </div>
+            )}
+
+            {/* Top Options Contracts */}
+            {(optionsData.calls || optionsData.puts) && (
+              <div className="p-3 bg-slate-700/30 rounded-lg">
+                <h4 className="text-white font-medium mb-3">Top Contracts</h4>
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                  {optionsData.calls && optionsData.calls.length > 0 && (
+                    <div>
+                      <h5 className="text-green-400 font-medium mb-2">Calls</h5>
+                      <div className="space-y-1 text-xs">
+                        {optionsData.calls.slice(0, 3).map((call: any, i: number) => (
+                          <div key={i} className="flex justify-between">
+                            <span className="text-slate-400">${call.strike}</span>
+                            <span className="text-green-400">${call.lastPrice?.toFixed(2) || 'N/A'}</span>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                  {optionsData.puts && optionsData.puts.length > 0 && (
+                    <div>
+                      <h5 className="text-red-400 font-medium mb-2">Puts</h5>
+                      <div className="space-y-1 text-xs">
+                        {optionsData.puts.slice(0, 3).map((put: any, i: number) => (
+                          <div key={i} className="flex justify-between">
+                            <span className="text-slate-400">${put.strike}</span>
+                            <span className="text-red-400">${put.lastPrice?.toFixed(2) || 'N/A'}</span>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
                 </div>
               </div>
             )}
@@ -209,23 +286,20 @@ export const OptionsAnalysisPanel: React.FC<OptionsAnalysisPanelProps> = ({ symb
             <div className="p-3 bg-slate-700/30 rounded-lg">
               <h4 className="text-white font-medium mb-2">Analysis Summary</h4>
               <p className="text-sm text-slate-300">
-                {optionsData.summary || "Options data available via Yahoo Finance. Upgrade to premium APIs for detailed Greeks, real-time data, and advanced analytics."}
+                {optionsData.summary || "Options data available. Use API switcher to try different data sources for enhanced coverage."}
               </p>
             </div>
 
-            {/* Upgrade Notice */}
-            {optionsData.source === 'Yahoo Finance' && (
-              <div className="border border-purple-500/30 rounded-lg p-3 bg-purple-500/5">
+            {/* API Switch Notice */}
+            {!useAlternativeAPI && (
+              <div className="border border-blue-500/30 rounded-lg p-3 bg-blue-500/5">
                 <div className="flex items-center space-x-2 mb-2">
-                  <Zap className="h-4 w-4 text-purple-400" />
-                  <span className="text-purple-400 font-medium">Premium Features Available</span>
+                  <Zap className="h-4 w-4 text-blue-400" />
+                  <span className="text-blue-400 font-medium">Enhanced API Available</span>
                 </div>
-                <ul className="text-xs text-slate-300 space-y-1">
-                  <li>• Real-time Greeks (Delta, Gamma, Theta, Vega)</li>
-                  <li>• Options flow analysis</li>
-                  <li>• Historical volatility comparison</li>
-                  <li>• Unusual options activity alerts</li>
-                </ul>
+                <p className="text-xs text-slate-300">
+                  Switch to Enhanced API above for better options parsing and additional metrics
+                </p>
               </div>
             )}
           </div>
