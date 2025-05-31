@@ -4,7 +4,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { DataSourceLabel } from "@/components/ui/data-source-label";
-import { Activity, TrendingUp, TrendingDown, Minus, RefreshCw, AlertTriangle } from 'lucide-react';
+import { Activity, TrendingUp, TrendingDown, Minus, RefreshCw, AlertTriangle, Target } from 'lucide-react';
 import { useStockAnalysis } from '@/hooks/useStockAnalysis';
 
 interface TechnicalAnalysisPanelProps {
@@ -28,9 +28,9 @@ export const TechnicalAnalysisPanel: React.FC<TechnicalAnalysisPanelProps> = ({
 
   const getSignalColor = (signal: string) => {
     switch (signal) {
-      case 'bullish': return 'border-green-400 text-green-400';
-      case 'bearish': return 'border-red-400 text-red-400';
-      default: return 'border-yellow-400 text-yellow-400';
+      case 'bullish': return 'border-green-400 text-green-400 bg-green-400/10';
+      case 'bearish': return 'border-red-400 text-red-400 bg-red-400/10';
+      default: return 'border-yellow-400 text-yellow-400 bg-yellow-400/10';
     }
   };
 
@@ -82,6 +82,7 @@ export const TechnicalAnalysisPanel: React.FC<TechnicalAnalysisPanelProps> = ({
             source={technicalData.dataSources.price}
             status={technicalData.dataSources.status}
             timestamp={technicalData.timestamp}
+            lastUpdated={technicalData.dataSources.lastUpdated}
           />
         )}
       </CardHeader>
@@ -113,6 +114,7 @@ export const TechnicalAnalysisPanel: React.FC<TechnicalAnalysisPanelProps> = ({
                 source={technicalData.dataSources.price}
                 status={technicalData.dataSources.status}
                 className="justify-center mt-4"
+                lastUpdated={technicalData.dataSources.lastUpdated}
               />
             )}
             <Button variant="outline" onClick={handleRefresh} className="mt-4">
@@ -121,23 +123,93 @@ export const TechnicalAnalysisPanel: React.FC<TechnicalAnalysisPanelProps> = ({
           </div>
         ) : technicalData ? (
           <div className="space-y-4">
-            {detailed && technicalData.indicators && (
+            {/* Price and Key Metrics */}
+            {technicalData.indicators && (
               <div className="grid grid-cols-2 gap-4 mb-4">
                 <div className="text-center p-3 bg-slate-700/50 rounded-lg">
                   <div className="text-sm text-slate-400">Current Price</div>
-                  <div className="text-lg font-bold text-white">
+                  <div className="text-xl font-bold text-white">
                     {formatPrice(technicalData.indicators.currentPrice)}
+                  </div>
+                  <div className="text-xs text-slate-400 mt-1">
+                    Live from {technicalData.dataSources?.price}
                   </div>
                 </div>
                 <div className="text-center p-3 bg-slate-700/50 rounded-lg">
                   <div className="text-sm text-slate-400">RSI (14)</div>
-                  <div className="text-lg font-bold text-white">
+                  <div className="text-xl font-bold text-white">
                     {formatNumber(technicalData.indicators.rsi)}
+                  </div>
+                  <div className={`text-xs mt-1 ${
+                    (technicalData.indicators.rsi || 50) < 30 ? 'text-green-400' : 
+                    (technicalData.indicators.rsi || 50) > 70 ? 'text-red-400' : 'text-yellow-400'
+                  }`}>
+                    {(technicalData.indicators.rsi || 50) < 30 ? 'Oversold' : 
+                     (technicalData.indicators.rsi || 50) > 70 ? 'Overbought' : 'Neutral'}
                   </div>
                 </div>
               </div>
             )}
+
+            {/* Trading Zones */}
+            {technicalData.tradingZones && technicalData.tradingZones.length > 0 && (
+              <div className="p-3 bg-slate-700/30 rounded-lg">
+                <h4 className="text-white font-medium mb-2 flex items-center">
+                  <Target className="h-4 w-4 mr-2" />
+                  Trading Zones
+                </h4>
+                <div className="space-y-1">
+                  {technicalData.tradingZones.map((zone: string, index: number) => (
+                    <Badge 
+                      key={index} 
+                      variant="outline" 
+                      className={`mr-2 ${zone.includes('Buy') ? 'border-green-400 text-green-400' : 
+                        zone.includes('Sell') ? 'border-red-400 text-red-400' : 
+                        'border-yellow-400 text-yellow-400'}`}
+                    >
+                      {zone}
+                    </Badge>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {/* Key Levels */}
+            {technicalData.keyLevels && (
+              <div className="p-3 bg-slate-700/30 rounded-lg">
+                <h4 className="text-white font-medium mb-3">Key Levels</h4>
+                <div className="grid grid-cols-2 gap-3 text-sm">
+                  <div className="flex justify-between">
+                    <span className="text-slate-400">Support:</span>
+                    <span className="text-green-400 font-medium">
+                      {formatPrice(technicalData.keyLevels.support)}
+                    </span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-slate-400">Resistance:</span>
+                    <span className="text-red-400 font-medium">
+                      {formatPrice(technicalData.keyLevels.resistance)}
+                    </span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-slate-400">SMA20:</span>
+                    <span className="text-blue-400 font-medium">
+                      {formatPrice(technicalData.keyLevels.sma20)}
+                    </span>
+                  </div>
+                  {technicalData.keyLevels.sma50 && (
+                    <div className="flex justify-between">
+                      <span className="text-slate-400">SMA50:</span>
+                      <span className="text-purple-400 font-medium">
+                        {formatPrice(technicalData.keyLevels.sma50)}
+                      </span>
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
             
+            {/* Technical Indicators */}
             <div className="space-y-3">
               {technicalData.indicators && (
                 <>
@@ -184,21 +256,6 @@ export const TechnicalAnalysisPanel: React.FC<TechnicalAnalysisPanelProps> = ({
                     </div>
                     <Badge variant="outline" className={getSignalColor((technicalData.indicators.currentPrice || 0) > (technicalData.indicators.sma20 || 0) ? 'bullish' : 'bearish')}>
                       {formatPrice(technicalData.indicators.sma20)}
-                    </Badge>
-                  </div>
-
-                  <div className="flex items-center justify-between p-3 bg-slate-700/30 rounded-lg">
-                    <div className="flex-1">
-                      <div className="flex items-center space-x-2">
-                        {getSignalIcon((technicalData.indicators.volume || 0) > (technicalData.indicators.avgVolume || 0) ? 'bullish' : 'neutral')}
-                        <span className="text-white font-medium text-sm">Volume vs Average</span>
-                      </div>
-                      <div className="text-xs text-slate-400 mt-1">
-                        {(technicalData.indicators.volume || 0) > (technicalData.indicators.avgVolume || 0) ? 'Above Average - Strong Interest' : 'Below Average - Low Interest'}
-                      </div>
-                    </div>
-                    <Badge variant="outline" className={getSignalColor((technicalData.indicators.volume || 0) > (technicalData.indicators.avgVolume || 0) ? 'bullish' : 'neutral')}>
-                      {((technicalData.indicators.volume || 0) / 1000000).toFixed(1)}M
                     </Badge>
                   </div>
                 </>
