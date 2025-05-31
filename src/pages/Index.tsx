@@ -20,7 +20,7 @@ import { TradingViewCompanyProfile } from "@/components/TradingViewCompanyProfil
 import { TradingViewScreener } from "@/components/TradingViewScreener";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
-import { RefreshCw, TrendingUp, Calendar, Building2, BarChart3, Search } from "lucide-react";
+import { RefreshCw, TrendingUp, Calendar, Building2, BarChart3, Search, Home, Brain } from "lucide-react";
 import { useStockAnalysis } from "@/hooks/useStockAnalysis";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -44,15 +44,32 @@ const Index = () => {
     }
   };
 
+  const handleBackToHome = () => {
+    setSelectedStock(null);
+  };
+
   return (
     <div className="min-h-screen bg-gradient-to-br from-slate-900 via-slate-800 to-slate-900">
-      {/* Header */}
-      <div className="border-b border-slate-700 bg-slate-800/50 backdrop-blur-sm">
+      {/* Header - Fixed positioning to eliminate gap */}
+      <div className="sticky top-0 z-50 border-b border-slate-700 bg-slate-800/95 backdrop-blur-sm">
         <div className="container mx-auto px-6 py-4">
           <div className="flex items-center justify-between">
-            <div>
-              <h1 className="text-3xl font-bold text-white">Professional Trading Platform</h1>
-              <p className="text-slate-400 mt-1">Advanced AI-powered analysis with comprehensive TradingView integration</p>
+            <div className="flex items-center space-x-4">
+              {selectedStock && (
+                <Button 
+                  onClick={handleBackToHome}
+                  variant="outline"
+                  size="sm"
+                  className="border-slate-600 hover:bg-slate-700"
+                >
+                  <Home className="h-4 w-4 mr-2" />
+                  Home
+                </Button>
+              )}
+              <div>
+                <h1 className="text-3xl font-bold text-white">Professional Trading Platform</h1>
+                <p className="text-slate-400 mt-1">Advanced AI-powered analysis with comprehensive TradingView integration</p>
+              </div>
             </div>
             {selectedStock && (
               <div className="flex items-center space-x-4">
@@ -236,12 +253,118 @@ const Index = () => {
                   <PredictionPanel symbol={selectedStock} />
                   <TradingRecommendationPanel symbol={selectedStock} />
                 </div>
+
+                {/* AI Analysis Panel */}
+                <AIAnalysisPanel symbol={selectedStock} />
               </div>
             </div>
           </div>
         )}
       </div>
     </div>
+  );
+};
+
+// AI Analysis Panel Component
+const AIAnalysisPanel = ({ symbol }: { symbol: string }) => {
+  const { technicalData, sentimentData, optionsData, volumeData, loading } = useStockAnalysis(symbol);
+  
+  const generateAIInsights = () => {
+    if (!technicalData && !sentimentData && !volumeData) return "Loading comprehensive analysis...";
+    
+    let insights = `🤖 AI Comprehensive Analysis for ${symbol}:\n\n`;
+    
+    // Technical insights
+    if (technicalData && !technicalData.error) {
+      const { indicators } = technicalData;
+      insights += `📊 Technical Signals:\n`;
+      if (indicators.rsi > 70) {
+        insights += `• Overbought territory (RSI: ${indicators.rsi.toFixed(1)}) - potential pullback\n`;
+      } else if (indicators.rsi < 30) {
+        insights += `• Oversold conditions (RSI: ${indicators.rsi.toFixed(1)}) - potential bounce\n`;
+      }
+      
+      const priceVsSMA = ((indicators.currentPrice - indicators.sma20) / indicators.sma20 * 100).toFixed(2);
+      insights += `• Price ${parseFloat(priceVsSMA) > 0 ? 'above' : 'below'} 20-day average by ${Math.abs(parseFloat(priceVsSMA))}%\n`;
+      insights += `• Volume is ${indicators.volumeRatio > 1.2 ? 'elevated' : 'normal'} (${indicators.volumeRatio.toFixed(2)}x average)\n\n`;
+    }
+    
+    // Sentiment insights
+    if (sentimentData && !sentimentData.error) {
+      insights += `📰 News Sentiment:\n`;
+      insights += `• Overall sentiment: ${sentimentData.sentiment?.toUpperCase() || 'NEUTRAL'}\n`;
+      if (sentimentData.articles) {
+        insights += `• Based on ${sentimentData.articles.length} recent articles\n`;
+      }
+      insights += `• Market narrative appears ${sentimentData.sentiment === 'positive' ? 'supportive' : sentimentData.sentiment === 'negative' ? 'concerning' : 'neutral'}\n\n`;
+    }
+    
+    // Volume insights
+    if (volumeData && !volumeData.error) {
+      insights += `📈 Volume Analysis:\n`;
+      insights += `• Current volume: ${(volumeData.currentVolume / 1000000).toFixed(1)}M\n`;
+      insights += `• Volume strength: ${volumeData.volumeAnalysis?.strength || 'Normal'}\n`;
+      if (volumeData.volumeSpikes && volumeData.volumeSpikes.length > 0) {
+        insights += `• Recent volume spikes detected (${volumeData.volumeSpikes.length})\n`;
+      }
+      insights += `\n`;
+    }
+    
+    // Overall recommendation
+    insights += `💡 AI Recommendation:\n`;
+    const bullishSignals = [];
+    const bearishSignals = [];
+    
+    if (technicalData?.indicators) {
+      if (technicalData.indicators.rsi < 35) bullishSignals.push('Oversold RSI');
+      if (technicalData.indicators.rsi > 65) bearishSignals.push('Overbought RSI');
+      if (technicalData.indicators.currentPrice > technicalData.indicators.sma20) bullishSignals.push('Above SMA20');
+      if (technicalData.indicators.volumeRatio > 1.3) bullishSignals.push('High volume');
+    }
+    
+    if (sentimentData?.sentiment === 'positive') bullishSignals.push('Positive news');
+    if (sentimentData?.sentiment === 'negative') bearishSignals.push('Negative news');
+    
+    if (bullishSignals.length > bearishSignals.length) {
+      insights += `• BULLISH bias detected (${bullishSignals.join(', ')})\n`;
+      insights += `• Consider monitoring for entry opportunities with proper risk management`;
+    } else if (bearishSignals.length > bullishSignals.length) {
+      insights += `• BEARISH bias detected (${bearishSignals.join(', ')})\n`;
+      insights += `• Exercise caution and consider defensive positioning`;
+    } else {
+      insights += `• NEUTRAL stance recommended\n`;
+      insights += `• Mixed signals suggest waiting for clearer directional confirmation`;
+    }
+    
+    return insights;
+  };
+
+  return (
+    <Card className="bg-slate-800/50 border-slate-700">
+      <CardHeader>
+        <CardTitle className="text-white flex items-center space-x-2">
+          <Brain className="h-5 w-5" />
+          <span>AI Comprehensive Analysis</span>
+        </CardTitle>
+      </CardHeader>
+      <CardContent>
+        {loading ? (
+          <div className="space-y-3">
+            <div className="animate-pulse">
+              <div className="h-4 bg-slate-700 rounded mb-2"></div>
+              <div className="h-4 bg-slate-700 rounded mb-2"></div>
+              <div className="h-4 bg-slate-700 rounded w-3/4"></div>
+            </div>
+          </div>
+        ) : (
+          <div className="bg-slate-700/30 rounded-lg p-4">
+            <pre className="text-sm text-slate-300 whitespace-pre-wrap font-mono leading-relaxed">
+              {generateAIInsights()}
+            </pre>
+          </div>
+        )}
+      </CardContent>
+    </Card>
   );
 };
 

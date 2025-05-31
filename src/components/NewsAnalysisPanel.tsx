@@ -4,7 +4,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { DataSourceLabel } from "@/components/ui/data-source-label";
-import { Newspaper, TrendingUp, TrendingDown, Calendar, RefreshCw, AlertTriangle } from 'lucide-react';
+import { Newspaper, TrendingUp, TrendingDown, Calendar, RefreshCw, AlertTriangle, ExternalLink } from 'lucide-react';
 import { useStockAnalysis } from '@/hooks/useStockAnalysis';
 
 interface NewsAnalysisPanelProps {
@@ -118,14 +118,27 @@ export const NewsAnalysisPanel: React.FC<NewsAnalysisPanelProps> = ({
         ) : sentimentData?.error ? (
           <div className="text-center text-slate-400 py-8">
             <AlertTriangle className="h-12 w-12 mx-auto mb-4 text-yellow-400" />
-            <p className="text-yellow-400">{sentimentData.error}</p>
+            <p className="text-yellow-400 mb-4">{sentimentData.error}</p>
             {sentimentData.dataSources && (
               <DataSourceLabel 
                 source={sentimentData.dataSources.news}
                 status={sentimentData.dataSources.status}
-                className="justify-center mt-4"
+                className="justify-center mb-4"
               />
             )}
+            <div className="bg-slate-700/30 rounded-lg p-4 mb-4">
+              <h4 className="text-white font-medium mb-2">Enable News Analysis</h4>
+              <p className="text-sm text-slate-300 mb-3">
+                To get real-time news sentiment analysis, API keys are required:
+              </p>
+              <ul className="text-xs text-slate-400 space-y-1 mb-3">
+                <li>• NewsAPI: Free tier available (newsapi.org)</li>
+                <li>• MarketAux: Financial news API (marketaux.com)</li>
+              </ul>
+              <p className="text-xs text-slate-500">
+                Contact your administrator to enable news analysis features.
+              </p>
+            </div>
             <Button variant="outline" onClick={handleRefresh} className="mt-4">
               Retry
             </Button>
@@ -156,7 +169,7 @@ export const NewsAnalysisPanel: React.FC<NewsAnalysisPanelProps> = ({
               )}
               {sentimentData.dataSources?.articles && (
                 <p className="text-xs text-slate-400 mt-2">
-                  Based on {sentimentData.dataSources.articles} articles
+                  Based on {sentimentData.dataSources.articles} articles from {sentimentData.dataSources.news}
                 </p>
               )}
             </div>
@@ -165,18 +178,30 @@ export const NewsAnalysisPanel: React.FC<NewsAnalysisPanelProps> = ({
             {sentimentData.articles && sentimentData.articles.length > 0 && (
               <div className="space-y-3">
                 <h4 className="text-white font-medium">Recent News Articles</h4>
-                {sentimentData.articles.slice(0, detailed ? 10 : 3).map((article, index) => (
-                  <div key={index} className="border-b border-slate-700 pb-3 last:border-b-0">
+                {sentimentData.articles.slice(0, detailed ? 10 : 5).map((article, index) => (
+                  <div key={index} className="border border-slate-700 rounded-lg p-3 hover:bg-slate-700/20 transition-colors">
                     <div className="flex items-start justify-between mb-2">
-                      <h5 className="text-white font-medium text-sm leading-tight flex-1">
+                      <h5 className="text-white font-medium text-sm leading-tight flex-1 line-clamp-2">
                         {article.headline}
                       </h5>
-                      <div className={`ml-2 ${getSentimentColor(article.sentiment)}`}>
+                      <div className={`ml-2 flex-shrink-0 ${getSentimentColor(article.sentiment)}`}>
                         {getSentimentIcon(article.sentiment)}
                       </div>
                     </div>
                     <div className="flex items-center justify-between text-xs">
-                      <span className="text-slate-500">{article.source}</span>
+                      <div className="flex items-center space-x-2">
+                        <span className="text-slate-500">{article.source}</span>
+                        {article.url && (
+                          <a 
+                            href={article.url} 
+                            target="_blank" 
+                            rel="noopener noreferrer"
+                            className="text-blue-400 hover:text-blue-300 flex items-center space-x-1"
+                          >
+                            <ExternalLink className="h-3 w-3" />
+                          </a>
+                        )}
+                      </div>
                       <div className="flex items-center space-x-2">
                         <span className={getSentimentColor(article.sentiment)}>
                           {typeof article.score === 'number' ? 
@@ -195,19 +220,25 @@ export const NewsAnalysisPanel: React.FC<NewsAnalysisPanelProps> = ({
               </div>
             )}
 
-            {/* Sentiment Trends */}
-            {sentimentData.trends && detailed && (
+            {/* Sentiment Distribution */}
+            {sentimentData.articles && sentimentData.articles.length > 0 && (
               <div className="p-3 bg-slate-700/30 rounded-lg">
-                <h4 className="text-white font-medium mb-2">Sentiment Trends</h4>
-                <div className="grid grid-cols-2 gap-3 text-sm">
-                  <div className="flex items-center justify-between">
-                    <span className="text-slate-400">Daily:</span>
-                    <span className="text-slate-300 capitalize">{sentimentData.trends.daily}</span>
-                  </div>
-                  <div className="flex items-center justify-between">
-                    <span className="text-slate-400">Weekly:</span>
-                    <span className="text-slate-300 capitalize">{sentimentData.trends.weekly}</span>
-                  </div>
+                <h4 className="text-white font-medium mb-2">Sentiment Distribution</h4>
+                <div className="grid grid-cols-3 gap-3 text-sm">
+                  {['positive', 'neutral', 'negative'].map(sentiment => {
+                    const count = sentimentData.articles.filter(a => a.sentiment === sentiment).length;
+                    const percentage = (count / sentimentData.articles.length * 100).toFixed(1);
+                    return (
+                      <div key={sentiment} className="text-center">
+                        <div className={`text-lg font-bold ${getSentimentColor(sentiment)}`}>
+                          {count}
+                        </div>
+                        <div className="text-xs text-slate-400">
+                          {sentiment} ({percentage}%)
+                        </div>
+                      </div>
+                    );
+                  })}
                 </div>
               </div>
             )}
@@ -216,7 +247,7 @@ export const NewsAnalysisPanel: React.FC<NewsAnalysisPanelProps> = ({
           <div className="text-center text-slate-400 py-8">
             <Newspaper className="h-12 w-12 mx-auto mb-4 opacity-50" />
             <p>No news analysis data available</p>
-            <p className="text-sm">Click refresh to load data</p>
+            <p className="text-sm">Click refresh to load news sentiment analysis</p>
           </div>
         )}
       </CardContent>
