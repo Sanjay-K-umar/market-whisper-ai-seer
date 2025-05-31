@@ -85,6 +85,11 @@ export const DataSourceLabel: React.FC<DataSourceLabelProps> = ({
   };
 
   const getSourceDisplayName = (sourceName: string) => {
+    // Add safety check for undefined sourceName
+    if (!sourceName || typeof sourceName !== 'string') {
+      return 'Unknown Source';
+    }
+    
     switch (sourceName.toLowerCase()) {
       case 'finnhub':
         return 'Finnhub';
