@@ -4,6 +4,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
+import { DataSourceLabel } from "@/components/ui/data-source-label";
 import { Brain, Target, TrendingUp, AlertTriangle, RefreshCw } from 'lucide-react';
 import { useStockAnalysis } from '@/hooks/useStockAnalysis';
 
@@ -13,19 +14,6 @@ interface PredictionPanelProps {
 
 export const PredictionPanel: React.FC<PredictionPanelProps> = ({ symbol }) => {
   const { predictionData, loading, error, fetchAnalysis } = useStockAnalysis(symbol);
-
-  const getDirectionColor = (direction: string) => {
-    switch (direction?.toLowerCase()) {
-      case 'bullish': 
-      case 'positive': 
-        return 'text-green-400 border-green-400';
-      case 'bearish': 
-      case 'negative': 
-        return 'text-red-400 border-red-400';
-      default: 
-        return 'text-yellow-400 border-yellow-400';
-    }
-  };
 
   const handleRefresh = () => {
     fetchAnalysis('prediction', true);
@@ -43,7 +31,7 @@ export const PredictionPanel: React.FC<PredictionPanelProps> = ({ symbol }) => {
             <Brain className="h-5 w-5" />
             <span>AI Predictions</span>
             <Badge variant="outline" className="border-purple-400 text-purple-400">
-              Multi-Model
+              Trend Analysis
             </Badge>
           </div>
           <Button 
@@ -55,6 +43,13 @@ export const PredictionPanel: React.FC<PredictionPanelProps> = ({ symbol }) => {
             <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />
           </Button>
         </CardTitle>
+        {predictionData?.dataSources && (
+          <DataSourceLabel 
+            source={predictionData.dataSources.price}
+            status={predictionData.dataSources.status}
+            timestamp={predictionData.timestamp}
+          />
+        )}
       </CardHeader>
       <CardContent>
         {loading ? (
@@ -72,6 +67,21 @@ export const PredictionPanel: React.FC<PredictionPanelProps> = ({ symbol }) => {
             <AlertTriangle className="h-12 w-12 mx-auto mb-4 text-red-400" />
             <p className="text-red-400">Error loading prediction data</p>
             <p className="text-sm text-slate-500">{error}</p>
+            <Button variant="outline" onClick={handleRefresh} className="mt-4">
+              Retry
+            </Button>
+          </div>
+        ) : predictionData?.error ? (
+          <div className="text-center text-slate-400 py-8">
+            <AlertTriangle className="h-12 w-12 mx-auto mb-4 text-yellow-400" />
+            <p className="text-yellow-400">{predictionData.error}</p>
+            {predictionData.dataSources && (
+              <DataSourceLabel 
+                source={predictionData.dataSources.price}
+                status={predictionData.dataSources.status}
+                className="justify-center mt-4"
+              />
+            )}
             <Button variant="outline" onClick={handleRefresh} className="mt-4">
               Retry
             </Button>
@@ -221,8 +231,13 @@ export const PredictionPanel: React.FC<PredictionPanelProps> = ({ symbol }) => {
             <div className="p-3 bg-slate-700/30 rounded-lg">
               <h4 className="text-white font-medium mb-2">Analysis Summary</h4>
               <p className="text-sm text-slate-300">
-                {predictionData.summary || `AI models predict price movement with ${formatConfidence(predictionData.confidence || 0.5)}% confidence based on technical indicators and market data.`}
+                {predictionData.summary}
               </p>
+              {predictionData.dataSources?.dataPoints && (
+                <p className="text-xs text-slate-400 mt-2">
+                  Based on {predictionData.dataSources.dataPoints} historical data points
+                </p>
+              )}
             </div>
           </div>
         ) : (

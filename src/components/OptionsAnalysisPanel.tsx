@@ -3,6 +3,7 @@ import React from 'react';
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { DataSourceLabel } from "@/components/ui/data-source-label";
 import { Target, Zap, Shield, RefreshCw, AlertTriangle } from 'lucide-react';
 import { useStockAnalysis } from '@/hooks/useStockAnalysis';
 
@@ -34,6 +35,13 @@ export const OptionsAnalysisPanel: React.FC<OptionsAnalysisPanelProps> = ({ symb
             <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />
           </Button>
         </CardTitle>
+        {optionsData?.dataSources && (
+          <DataSourceLabel 
+            source={optionsData.dataSources.options}
+            status={optionsData.dataSources.status}
+            timestamp={optionsData.timestamp}
+          />
+        )}
       </CardHeader>
       <CardContent>
         {loading ? (
@@ -54,102 +62,56 @@ export const OptionsAnalysisPanel: React.FC<OptionsAnalysisPanelProps> = ({ symb
               Retry
             </Button>
           </div>
+        ) : optionsData?.error ? (
+          <div className="text-center text-slate-400 py-8">
+            <AlertTriangle className="h-12 w-12 mx-auto mb-4 text-yellow-400" />
+            <p className="text-yellow-400">{optionsData.error}</p>
+            {optionsData.dataSources && (
+              <DataSourceLabel 
+                source={optionsData.dataSources.price}
+                status={optionsData.dataSources.status}
+                className="justify-center mt-4"
+              />
+            )}
+            <Badge variant="outline" className="mt-4 border-purple-400 text-purple-400">
+              Upgrade to Premium APIs for Options Data
+            </Badge>
+          </div>
         ) : optionsData ? (
           <div className="space-y-6">
-            {/* Key Metrics */}
-            <div className="grid grid-cols-3 gap-4">
-              <div className="p-3 bg-slate-700/50 rounded-lg text-center">
-                <div className="text-sm text-slate-400">IV</div>
-                <div className="text-lg font-bold text-white">
-                  {optionsData.impliedVolatility ? 
-                    `${(optionsData.impliedVolatility * 100).toFixed(1)}%` : 
-                    'N/A'}
-                </div>
-                <Badge variant="outline" className="mt-1 border-yellow-400 text-yellow-400">
-                  {optionsData.impliedVolatility > 0.3 ? 'High' : optionsData.impliedVolatility > 0.2 ? 'Elevated' : 'Normal'}
-                </Badge>
-              </div>
-              <div className="p-3 bg-slate-700/50 rounded-lg text-center">
-                <div className="text-sm text-slate-400">P/C Ratio</div>
-                <div className="text-lg font-bold text-white">
-                  {optionsData.putCallRatio ? optionsData.putCallRatio.toFixed(2) : 'N/A'}
-                </div>
-                <div className="text-xs text-green-400">
-                  {optionsData.putCallRatio < 0.7 ? 'Bullish' : optionsData.putCallRatio > 1.2 ? 'Bearish' : 'Neutral'}
-                </div>
-              </div>
+            {/* Current Price Display */}
+            {optionsData.currentPrice && (
               <div className="p-3 bg-slate-700/50 rounded-lg text-center">
                 <div className="text-sm text-slate-400">Current Price</div>
-                <div className="text-lg font-bold text-white">
-                  ${optionsData.currentPrice ? optionsData.currentPrice.toFixed(2) : 'N/A'}
+                <div className="text-2xl font-bold text-white">
+                  ${optionsData.currentPrice.toFixed(2)}
                 </div>
-                <div className="text-xs text-slate-400">Live</div>
+                <div className="text-xs text-green-400 mt-1">Live Price Data Available</div>
               </div>
+            )}
+
+            {/* Options Data Unavailable Notice */}
+            <div className="p-4 bg-slate-700/30 rounded-lg border border-yellow-500/20">
+              <h4 className="text-white font-medium mb-2 flex items-center">
+                <Shield className="h-4 w-4 mr-2" />
+                Options Data Requirements
+              </h4>
+              <div className="space-y-2 text-sm text-slate-300">
+                <p>• Put/Call Ratios require real-time options data</p>
+                <p>• Implied Volatility needs options chain access</p>
+                <p>• Strike analysis requires premium market data</p>
+                <p>• Gamma exposure calculations need institutional feeds</p>
+              </div>
+              <Badge variant="outline" className="mt-3 border-purple-400 text-purple-400">
+                Consider upgrading to premium APIs
+              </Badge>
             </div>
 
-            {/* Volume Analysis */}
-            {optionsData.volumeAnalysis && (
-              <div>
-                <h4 className="text-white font-medium mb-3 flex items-center">
-                  <Zap className="h-4 w-4 mr-2" />
-                  Volume Analysis
-                </h4>
-                <div className="grid grid-cols-2 gap-3">
-                  <div className="p-3 bg-slate-700/30 rounded-lg">
-                    <div className="text-sm text-slate-400">Total Volume</div>
-                    <div className="text-white font-medium">
-                      {optionsData.volumeAnalysis.totalVolume ? 
-                        optionsData.volumeAnalysis.totalVolume.toLocaleString() : 
-                        'N/A'}
-                    </div>
-                  </div>
-                  <div className="p-3 bg-slate-700/30 rounded-lg">
-                    <div className="text-sm text-slate-400">Call/Put Split</div>
-                    <div className="text-white font-medium">
-                      {optionsData.volumeAnalysis.callVolume && optionsData.volumeAnalysis.putVolume ?
-                        `${Math.round((optionsData.volumeAnalysis.callVolume / (optionsData.volumeAnalysis.callVolume + optionsData.volumeAnalysis.putVolume)) * 100)}% Calls` :
-                        'N/A'}
-                    </div>
-                  </div>
-                </div>
-              </div>
-            )}
-
-            {/* Strike Analysis */}
-            {optionsData.strikeAnalysis && (
-              <div>
-                <h4 className="text-white font-medium mb-3 flex items-center">
-                  <Shield className="h-4 w-4 mr-2" />
-                  Key Levels
-                </h4>
-                <div className="space-y-2">
-                  {optionsData.strikeAnalysis.maxPain && (
-                    <div className="flex items-center justify-between p-2 bg-slate-700/30 rounded">
-                      <span className="text-slate-400">Max Pain</span>
-                      <span className="text-white font-medium">${optionsData.strikeAnalysis.maxPain.toFixed(2)}</span>
-                    </div>
-                  )}
-                  {optionsData.strikeAnalysis.supportLevel && (
-                    <div className="flex items-center justify-between p-2 bg-slate-700/30 rounded">
-                      <span className="text-slate-400">Support Level</span>
-                      <span className="text-green-400 font-medium">${optionsData.strikeAnalysis.supportLevel.toFixed(2)}</span>
-                    </div>
-                  )}
-                  {optionsData.strikeAnalysis.resistanceLevel && (
-                    <div className="flex items-center justify-between p-2 bg-slate-700/30 rounded">
-                      <span className="text-slate-400">Resistance Level</span>
-                      <span className="text-red-400 font-medium">${optionsData.strikeAnalysis.resistanceLevel.toFixed(2)}</span>
-                    </div>
-                  )}
-                </div>
-              </div>
-            )}
-
-            {/* Analysis Summary */}
+            {/* Available Data Summary */}
             <div className="p-3 bg-slate-700/30 rounded-lg">
-              <h4 className="text-white font-medium mb-2">Options Summary</h4>
+              <h4 className="text-white font-medium mb-2">Available Analysis</h4>
               <p className="text-sm text-slate-300">
-                {optionsData.summary || 'Options analysis based on current market data showing live implied volatility and put/call ratios.'}
+                {optionsData.summary}
               </p>
             </div>
           </div>
@@ -157,7 +119,7 @@ export const OptionsAnalysisPanel: React.FC<OptionsAnalysisPanelProps> = ({ symb
           <div className="text-center text-slate-400 py-8">
             <Target className="h-12 w-12 mx-auto mb-4 opacity-50" />
             <p>No options analysis data available</p>
-            <p className="text-sm">Click refresh to load data</p>
+            <p className="text-sm">Premium API access required for options data</p>
           </div>
         )}
       </CardContent>

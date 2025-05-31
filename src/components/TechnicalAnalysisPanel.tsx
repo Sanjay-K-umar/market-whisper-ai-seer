@@ -3,6 +3,7 @@ import React from 'react';
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { DataSourceLabel } from "@/components/ui/data-source-label";
 import { Activity, TrendingUp, TrendingDown, Minus, RefreshCw, AlertTriangle } from 'lucide-react';
 import { useStockAnalysis } from '@/hooks/useStockAnalysis';
 
@@ -66,11 +67,6 @@ export const TechnicalAnalysisPanel: React.FC<TechnicalAnalysisPanelProps> = ({
           <div className="flex items-center space-x-2">
             <Activity className="h-5 w-5" />
             <span>Technical Analysis</span>
-            {technicalData && (
-              <Badge variant="outline" className="border-green-400 text-green-400">
-                Live Data
-              </Badge>
-            )}
           </div>
           <Button 
             variant="ghost" 
@@ -81,6 +77,13 @@ export const TechnicalAnalysisPanel: React.FC<TechnicalAnalysisPanelProps> = ({
             <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />
           </Button>
         </CardTitle>
+        {technicalData?.dataSources && (
+          <DataSourceLabel 
+            source={technicalData.dataSources.price}
+            status={technicalData.dataSources.status}
+            timestamp={technicalData.timestamp}
+          />
+        )}
       </CardHeader>
       <CardContent>
         {loading ? (
@@ -97,6 +100,21 @@ export const TechnicalAnalysisPanel: React.FC<TechnicalAnalysisPanelProps> = ({
             <AlertTriangle className="h-12 w-12 mx-auto mb-4 text-red-400" />
             <p className="text-red-400">Error loading technical data</p>
             <p className="text-sm text-slate-500">{error}</p>
+            <Button variant="outline" onClick={handleRefresh} className="mt-4">
+              Retry
+            </Button>
+          </div>
+        ) : technicalData?.error ? (
+          <div className="text-center text-slate-400 py-8">
+            <AlertTriangle className="h-12 w-12 mx-auto mb-4 text-yellow-400" />
+            <p className="text-yellow-400">{technicalData.error}</p>
+            {technicalData.dataSources && (
+              <DataSourceLabel 
+                source={technicalData.dataSources.price}
+                status={technicalData.dataSources.status}
+                className="justify-center mt-4"
+              />
+            )}
             <Button variant="outline" onClick={handleRefresh} className="mt-4">
               Retry
             </Button>
@@ -130,8 +148,8 @@ export const TechnicalAnalysisPanel: React.FC<TechnicalAnalysisPanelProps> = ({
                         <span className="text-white font-medium text-sm">RSI (14)</span>
                       </div>
                       <div className="text-xs text-slate-400 mt-1">
-                        {(technicalData.indicators.rsi || 50) < 30 ? 'Oversold' : 
-                         (technicalData.indicators.rsi || 50) > 70 ? 'Overbought' : 'Neutral'}
+                        {(technicalData.indicators.rsi || 50) < 30 ? 'Oversold - Potential Buy' : 
+                         (technicalData.indicators.rsi || 50) > 70 ? 'Overbought - Potential Sell' : 'Neutral Range'}
                       </div>
                     </div>
                     <Badge variant="outline" className={getSignalColor(getSignalFromValue(technicalData.indicators.rsi || 50, 'rsi'))}>
@@ -146,7 +164,7 @@ export const TechnicalAnalysisPanel: React.FC<TechnicalAnalysisPanelProps> = ({
                         <span className="text-white font-medium text-sm">MACD</span>
                       </div>
                       <div className="text-xs text-slate-400 mt-1">
-                        {(technicalData.indicators.macd || 0) > 0 ? 'Above signal line' : 'Below signal line'}
+                        {(technicalData.indicators.macd || 0) > (technicalData.indicators.macdSignal || 0) ? 'Bullish - Above Signal' : 'Bearish - Below Signal'}
                       </div>
                     </div>
                     <Badge variant="outline" className={getSignalColor(getSignalFromValue(technicalData.indicators.macd || 0, 'macd'))}>
@@ -158,10 +176,10 @@ export const TechnicalAnalysisPanel: React.FC<TechnicalAnalysisPanelProps> = ({
                     <div className="flex-1">
                       <div className="flex items-center space-x-2">
                         {getSignalIcon((technicalData.indicators.currentPrice || 0) > (technicalData.indicators.sma20 || 0) ? 'bullish' : 'bearish')}
-                        <span className="text-white font-medium text-sm">SMA 20/50</span>
+                        <span className="text-white font-medium text-sm">20-Day SMA</span>
                       </div>
                       <div className="text-xs text-slate-400 mt-1">
-                        {(technicalData.indicators.currentPrice || 0) > (technicalData.indicators.sma20 || 0) ? 'Above 20-day' : 'Below 20-day'}
+                        Price {(technicalData.indicators.currentPrice || 0) > (technicalData.indicators.sma20 || 0) ? 'Above' : 'Below'} Moving Average
                       </div>
                     </div>
                     <Badge variant="outline" className={getSignalColor((technicalData.indicators.currentPrice || 0) > (technicalData.indicators.sma20 || 0) ? 'bullish' : 'bearish')}>
@@ -173,10 +191,10 @@ export const TechnicalAnalysisPanel: React.FC<TechnicalAnalysisPanelProps> = ({
                     <div className="flex-1">
                       <div className="flex items-center space-x-2">
                         {getSignalIcon((technicalData.indicators.volume || 0) > (technicalData.indicators.avgVolume || 0) ? 'bullish' : 'neutral')}
-                        <span className="text-white font-medium text-sm">Volume</span>
+                        <span className="text-white font-medium text-sm">Volume vs Average</span>
                       </div>
                       <div className="text-xs text-slate-400 mt-1">
-                        {(technicalData.indicators.volume || 0) > (technicalData.indicators.avgVolume || 0) ? 'Above average' : 'Below average'}
+                        {(technicalData.indicators.volume || 0) > (technicalData.indicators.avgVolume || 0) ? 'Above Average - Strong Interest' : 'Below Average - Low Interest'}
                       </div>
                     </div>
                     <Badge variant="outline" className={getSignalColor((technicalData.indicators.volume || 0) > (technicalData.indicators.avgVolume || 0) ? 'bullish' : 'neutral')}>
@@ -188,10 +206,13 @@ export const TechnicalAnalysisPanel: React.FC<TechnicalAnalysisPanelProps> = ({
 
               {technicalData.signals && technicalData.signals.length > 0 && (
                 <div className="mt-4 p-3 bg-slate-700/30 rounded-lg">
-                  <h4 className="text-white font-medium mb-2">Active Signals</h4>
+                  <h4 className="text-white font-medium mb-2">Active Trading Signals</h4>
                   <div className="space-y-1">
                     {technicalData.signals.map((signal, index) => (
-                      <div key={index} className="text-xs text-slate-300">• {signal}</div>
+                      <div key={index} className="text-xs text-green-400 flex items-center">
+                        <TrendingUp className="h-3 w-3 mr-2" />
+                        {signal}
+                      </div>
                     ))}
                   </div>
                 </div>
@@ -199,20 +220,11 @@ export const TechnicalAnalysisPanel: React.FC<TechnicalAnalysisPanelProps> = ({
 
               {technicalData.summary && (
                 <div className="mt-4 p-3 bg-slate-700/30 rounded-lg">
-                  <h4 className="text-white font-medium mb-2">Summary</h4>
+                  <h4 className="text-white font-medium mb-2">Analysis Summary</h4>
                   <p className="text-sm text-slate-300">{technicalData.summary}</p>
                 </div>
               )}
             </div>
-
-            {detailed && technicalData.anomalies && (
-              <div className="mt-4 p-3 bg-slate-700/30 rounded-lg">
-                <h4 className="text-white font-medium mb-2">Anomaly Detection</h4>
-                <div className="text-sm text-slate-300">
-                  {technicalData.anomalies.count} anomalies detected (threshold: {technicalData.anomalies.threshold})
-                </div>
-              </div>
-            )}
           </div>
         ) : (
           <div className="text-center text-slate-400 py-8">

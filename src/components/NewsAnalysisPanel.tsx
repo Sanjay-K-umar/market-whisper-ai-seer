@@ -3,6 +3,7 @@ import React from 'react';
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { DataSourceLabel } from "@/components/ui/data-source-label";
 import { Newspaper, TrendingUp, TrendingDown, Calendar, RefreshCw, AlertTriangle } from 'lucide-react';
 import { useStockAnalysis } from '@/hooks/useStockAnalysis';
 
@@ -19,8 +20,8 @@ export const NewsAnalysisPanel: React.FC<NewsAnalysisPanelProps> = ({
 
   const getSentimentColor = (sentiment: string | number) => {
     if (typeof sentiment === 'number') {
-      if (sentiment > 0.1) return 'text-green-400';
-      if (sentiment < -0.1) return 'text-red-400';
+      if (sentiment > 0.6) return 'text-green-400';
+      if (sentiment < 0.4) return 'text-red-400';
       return 'text-yellow-400';
     }
     if (sentiment === 'positive') return 'text-green-400';
@@ -30,8 +31,8 @@ export const NewsAnalysisPanel: React.FC<NewsAnalysisPanelProps> = ({
 
   const getSentimentIcon = (sentiment: string | number) => {
     if (typeof sentiment === 'number') {
-      if (sentiment > 0.1) return <TrendingUp className="h-4 w-4" />;
-      if (sentiment < -0.1) return <TrendingDown className="h-4 w-4" />;
+      if (sentiment > 0.6) return <TrendingUp className="h-4 w-4" />;
+      if (sentiment < 0.4) return <TrendingDown className="h-4 w-4" />;
       return <Calendar className="h-4 w-4" />;
     }
     if (sentiment === 'positive') return <TrendingUp className="h-4 w-4" />;
@@ -66,15 +67,15 @@ export const NewsAnalysisPanel: React.FC<NewsAnalysisPanelProps> = ({
           <div className="flex items-center space-x-2">
             <Newspaper className="h-5 w-5" />
             <span>News Analysis</span>
-            {sentimentData && (
+            {sentimentData && !sentimentData.error && (
               <Badge 
                 variant="outline" 
                 className={`ml-auto ${getSentimentColor(sentimentData.sentiment || sentimentData.score)} border-current`}
               >
-                Sentiment: {sentimentData.sentiment === 'positive' ? 'Positive' : 
-                           sentimentData.sentiment === 'negative' ? 'Negative' : 
-                           sentimentData.sentiment === 'neutral' ? 'Neutral' :
-                           formatSentimentScore(sentimentData.score)}
+                {sentimentData.sentiment === 'positive' ? 'Positive' : 
+                 sentimentData.sentiment === 'negative' ? 'Negative' : 
+                 sentimentData.sentiment === 'neutral' ? 'Neutral' :
+                 formatSentimentScore(sentimentData.score)}
               </Badge>
             )}
           </div>
@@ -87,6 +88,13 @@ export const NewsAnalysisPanel: React.FC<NewsAnalysisPanelProps> = ({
             <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />
           </Button>
         </CardTitle>
+        {sentimentData?.dataSources && (
+          <DataSourceLabel 
+            source={sentimentData.dataSources.news}
+            status={sentimentData.dataSources.status}
+            timestamp={sentimentData.timestamp}
+          />
+        )}
       </CardHeader>
       <CardContent>
         {loading ? (
@@ -103,6 +111,21 @@ export const NewsAnalysisPanel: React.FC<NewsAnalysisPanelProps> = ({
             <AlertTriangle className="h-12 w-12 mx-auto mb-4 text-red-400" />
             <p className="text-red-400">Error loading news data</p>
             <p className="text-sm text-slate-500">{error}</p>
+            <Button variant="outline" onClick={handleRefresh} className="mt-4">
+              Retry
+            </Button>
+          </div>
+        ) : sentimentData?.error ? (
+          <div className="text-center text-slate-400 py-8">
+            <AlertTriangle className="h-12 w-12 mx-auto mb-4 text-yellow-400" />
+            <p className="text-yellow-400">{sentimentData.error}</p>
+            {sentimentData.dataSources && (
+              <DataSourceLabel 
+                source={sentimentData.dataSources.news}
+                status={sentimentData.dataSources.status}
+                className="justify-center mt-4"
+              />
+            )}
             <Button variant="outline" onClick={handleRefresh} className="mt-4">
               Retry
             </Button>
@@ -130,6 +153,11 @@ export const NewsAnalysisPanel: React.FC<NewsAnalysisPanelProps> = ({
               )}
               {sentimentData.summary && (
                 <p className="text-sm text-slate-300 mt-2">{sentimentData.summary}</p>
+              )}
+              {sentimentData.dataSources?.articles && (
+                <p className="text-xs text-slate-400 mt-2">
+                  Based on {sentimentData.dataSources.articles} articles
+                </p>
               )}
             </div>
 
@@ -180,20 +208,6 @@ export const NewsAnalysisPanel: React.FC<NewsAnalysisPanelProps> = ({
                     <span className="text-slate-400">Weekly:</span>
                     <span className="text-slate-300 capitalize">{sentimentData.trends.weekly}</span>
                   </div>
-                </div>
-              </div>
-            )}
-
-            {/* Named Entities */}
-            {sentimentData.entities && sentimentData.entities.length > 0 && detailed && (
-              <div className="p-3 bg-slate-700/30 rounded-lg">
-                <h4 className="text-white font-medium mb-2">Key Entities Mentioned</h4>
-                <div className="flex flex-wrap gap-2">
-                  {sentimentData.entities.slice(0, 10).map((entity, index) => (
-                    <Badge key={index} variant="outline" className="border-slate-600 text-slate-300">
-                      {entity.text} ({entity.count})
-                    </Badge>
-                  ))}
                 </div>
               </div>
             )}

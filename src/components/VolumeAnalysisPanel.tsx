@@ -3,6 +3,7 @@ import React from 'react';
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { DataSourceLabel } from "@/components/ui/data-source-label";
 import { BarChart3, ArrowUp, ArrowDown, RefreshCw, AlertTriangle } from 'lucide-react';
 import { useStockAnalysis } from '@/hooks/useStockAnalysis';
 
@@ -41,6 +42,13 @@ export const VolumeAnalysisPanel: React.FC<VolumeAnalysisPanelProps> = ({ symbol
             <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />
           </Button>
         </CardTitle>
+        {volumeData?.dataSources && (
+          <DataSourceLabel 
+            source={volumeData.dataSources.volume}
+            status={volumeData.dataSources.status}
+            timestamp={volumeData.timestamp}
+          />
+        )}
       </CardHeader>
       <CardContent>
         {loading ? (
@@ -61,6 +69,21 @@ export const VolumeAnalysisPanel: React.FC<VolumeAnalysisPanelProps> = ({ symbol
               Retry
             </Button>
           </div>
+        ) : volumeData?.error ? (
+          <div className="text-center text-slate-400 py-8">
+            <AlertTriangle className="h-12 w-12 mx-auto mb-4 text-yellow-400" />
+            <p className="text-yellow-400">{volumeData.error}</p>
+            {volumeData.dataSources && (
+              <DataSourceLabel 
+                source={volumeData.dataSources.volume}
+                status={volumeData.dataSources.status}
+                className="justify-center mt-4"
+              />
+            )}
+            <Button variant="outline" onClick={handleRefresh} className="mt-4">
+              Retry
+            </Button>
+          </div>
         ) : volumeData ? (
           <div className="space-y-6">
             {/* Volume Overview */}
@@ -71,14 +94,14 @@ export const VolumeAnalysisPanel: React.FC<VolumeAnalysisPanelProps> = ({ symbol
                   {formatVolume(volumeData.averageVolume || 0)}
                 </div>
                 {volumeData.volumeTrend && (
-                  <div className="flex items-center text-xs text-green-400">
-                    <ArrowUp className="h-3 w-3 mr-1" />
+                  <div className={`flex items-center text-xs ${volumeData.volumeTrend.includes('above') ? 'text-green-400' : 'text-yellow-400'}`}>
+                    {volumeData.volumeTrend.includes('above') ? <ArrowUp className="h-3 w-3 mr-1" /> : <ArrowDown className="h-3 w-3 mr-1" />}
                     {volumeData.volumeTrend}
                   </div>
                 )}
               </div>
               <div className="p-3 bg-slate-700/50 rounded-lg">
-                <div className="text-sm text-slate-400">Correlation</div>
+                <div className="text-sm text-slate-400">Price-Volume Correlation</div>
                 <div className="text-lg font-bold text-white">
                   {volumeData.priceVolumeCorrelation ? 
                     (volumeData.priceVolumeCorrelation * 100).toFixed(0) + '%' : 
@@ -86,9 +109,9 @@ export const VolumeAnalysisPanel: React.FC<VolumeAnalysisPanelProps> = ({ symbol
                 </div>
                 <Badge 
                   variant="outline" 
-                  className="mt-1 border-yellow-400 text-yellow-400"
+                  className="mt-1 border-blue-400 text-blue-400"
                 >
-                  {volumeData.volumeTrend || 'stable'}
+                  {Math.abs(volumeData.priceVolumeCorrelation || 0) > 0.3 ? 'Strong' : 'Weak'} Correlation
                 </Badge>
               </div>
             </div>
@@ -123,8 +146,13 @@ export const VolumeAnalysisPanel: React.FC<VolumeAnalysisPanelProps> = ({ symbol
             <div className="p-3 bg-slate-700/30 rounded-lg">
               <h4 className="text-white font-medium mb-2">Volume Analysis Summary</h4>
               <p className="text-sm text-slate-300">
-                {volumeData.summary || `Volume analysis shows ${volumeData.volumeTrend || 'stable'} trend with average volume of ${formatVolume(volumeData.averageVolume || 0)}`}
+                {volumeData.summary}
               </p>
+              {volumeData.dataSources?.dataPoints && (
+                <p className="text-xs text-slate-400 mt-2">
+                  Analysis based on {volumeData.dataSources.dataPoints} data points
+                </p>
+              )}
             </div>
           </div>
         ) : (

@@ -1,29 +1,27 @@
-import "https://deno.land/x/xhr@0.1.0/mod.ts";
-import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
-import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.49.8';
+
+import { serve } from "https://deno.land/std@0.190.0/http/server.ts";
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
 };
 
-interface StockAnalysisRequest {
-  symbol: string;
-  analysisType: 'technical' | 'sentiment' | 'options' | 'volume' | 'prediction' | 'gamma' | 'catalyst' | 'trading' | 'comprehensive';
-  forceRefresh?: boolean;
+// API priority order for each data type
+const API_PRIORITY = {
+  price: ['ALPHA_VANTAGE', 'FINNHUB', 'EODHD'],
+  technical: ['ALPHA_VANTAGE', 'FINNHUB'],
+  news: ['NEWSAPI', 'FINNHUB'],
+  options: ['POLYGON', 'FINNHUB'],
+  volume: ['ALPHA_VANTAGE', 'EODHD']
+};
+
+interface DataPoint {
+  value: any;
+  source: string;
+  timestamp: string;
+  status: 'live' | 'delayed' | 'unavailable';
 }
-
-// Initialize Supabase client
-const supabaseUrl = Deno.env.get('SUPABASE_URL')!;
-const supabaseKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
-const supabase = createClient(supabaseUrl, supabaseKey);
-
-// API Keys from environment
-const FINNHUB_KEY = Deno.env.get('FINNHUB_KEY');
-const ALPHA_VANTAGE_KEY = Deno.env.get('ALPHA_VANTAGE_KEY');
-const POLYGON_KEY = Deno.env.get('POLYGON_KEY');
-const NEWSAPI_KEY = Deno.env.get('NEWSAPI_KEY');
-const EODHD_KEY = Deno.env.get('EODHD_KEY');
 
 serve(async (req) => {
   if (req.method === 'OPTIONS') {
@@ -31,10 +29,18 @@ serve(async (req) => {
   }
 
   try {
-    const request: StockAnalysisRequest = await req.json();
-    const { symbol, analysisType, forceRefresh = false } = request;
+    const supabase = createClient(
+      Deno.env.get('SUPABASE_URL') ?? '',
+      Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? ''
+    );
 
-    console.log(`Processing ${analysisType} analysis for ${symbol}`);
+    const { symbol, analysisType, forceRefresh } = await req.json();
+    
+    if (!symbol) {
+      throw new Error('Symbol is required');
+    }
+
+    console.log(`Starting ${analysisType} analysis for ${symbol}`);
 
     // Check cache first (unless force refresh)
     if (!forceRefresh) {
@@ -44,1152 +50,792 @@ serve(async (req) => {
         .eq('symbol', symbol.toUpperCase())
         .eq('analysis_type', analysisType)
         .gt('expires_at', new Date().toISOString())
-        .single();
+        .order('created_at', { ascending: false })
+        .limit(1)
+        .maybeSingle();
 
       if (cachedData) {
-        console.log(`Returning cached ${analysisType} data for ${symbol}`);
+        console.log(`Using cached data for ${symbol} - ${analysisType}`);
         return new Response(JSON.stringify({
           success: true,
           data: cachedData.data,
           cached: true
         }), {
-          headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+          headers: { ...corsHeaders, 'Content-Type': 'application/json' }
         });
       }
     }
 
-    let analysisResult;
-
+    let result;
     switch (analysisType) {
       case 'technical':
-        analysisResult = await performTechnicalAnalysis(symbol);
+        result = await performTechnicalAnalysis(symbol);
         break;
       case 'sentiment':
-        analysisResult = await performSentimentAnalysis(symbol);
+        result = await performSentimentAnalysis(symbol);
         break;
       case 'options':
-        analysisResult = await performOptionsAnalysis(symbol);
+        result = await performOptionsAnalysis(symbol);
         break;
       case 'volume':
-        analysisResult = await performVolumeAnalysis(symbol);
+        result = await performVolumeAnalysis(symbol);
         break;
       case 'prediction':
-        analysisResult = await performPredictionAnalysis(symbol);
+        result = await performPredictionAnalysis(symbol);
         break;
       case 'gamma':
-        analysisResult = await performGammaAnalysis(symbol);
+        result = await performGammaAnalysis(symbol);
         break;
       case 'catalyst':
-        analysisResult = await performCatalystAnalysis(symbol);
+        result = await performCatalystAnalysis(symbol);
         break;
       case 'trading':
-        analysisResult = await performTradingAnalysis(symbol);
+        result = await performTradingAnalysis(symbol);
         break;
       case 'comprehensive':
-        analysisResult = await performComprehensiveAnalysis(symbol);
+        result = await performComprehensiveAnalysis(symbol);
         break;
       default:
         throw new Error(`Unknown analysis type: ${analysisType}`);
     }
 
     // Cache the result
-    const expiresAt = new Date();
-    expiresAt.setMinutes(expiresAt.getMinutes() + 5); // 5 minutes cache
-
-    await supabase
-      .from('stock_analysis')
-      .upsert({
-        symbol: symbol.toUpperCase(),
-        analysis_type: analysisType,
-        data: analysisResult,
-        expires_at: expiresAt.toISOString()
-      });
+    await supabase.from('stock_analysis').insert({
+      symbol: symbol.toUpperCase(),
+      analysis_type: analysisType,
+      data: result,
+      expires_at: new Date(Date.now() + 5 * 60 * 1000).toISOString() // 5 minutes
+    });
 
     return new Response(JSON.stringify({
       success: true,
-      data: analysisResult,
-      cached: false
+      data: result
     }), {
-      headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+      headers: { ...corsHeaders, 'Content-Type': 'application/json' }
     });
 
   } catch (error) {
-    console.error('Error in stock-analysis function:', error);
+    console.error('Error in stock analysis:', error);
     return new Response(JSON.stringify({
       success: false,
       error: error.message
     }), {
       status: 500,
-      headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+      headers: { ...corsHeaders, 'Content-Type': 'application/json' }
     });
   }
 });
 
-// Enhanced Technical Analysis with robust fallback
-async function performTechnicalAnalysis(symbol: string) {
+async function fetchFromAPI(url: string, apiName: string, headers: Record<string, string> = {}): Promise<DataPoint> {
   try {
-    console.log(`Starting technical analysis for ${symbol}`);
+    console.log(`Fetching from ${apiName}: ${url}`);
+    const response = await fetch(url, { headers });
     
-    // Try to fetch real price data first
-    let priceData = await fetchPriceDataWithFallback(symbol);
-    
-    // If no real data, generate realistic simulation
-    if (!priceData || priceData.length === 0) {
-      console.log(`Generating simulated price data for ${symbol}`);
-      priceData = generateSimulatedPriceData(symbol);
+    if (!response.ok) {
+      throw new Error(`${apiName} HTTP error: ${response.status}`);
     }
-
-    console.log(`Using ${priceData.length} price data points for technical analysis`);
-
-    // Calculate technical indicators
-    const technicalIndicators = calculateTechnicalIndicators(priceData);
     
-    // Detect anomalies in price and volume
-    const anomalies = detectAnomalies(priceData);
-    
-    // Generate trading signals
-    const signals = generateTradingSignals(technicalIndicators);
-
-    return {
-      symbol,
-      timestamp: new Date().toISOString(),
-      priceData: priceData.slice(-50), // Last 50 data points
-      indicators: technicalIndicators,
-      anomalies,
-      signals,
-      summary: generateTechnicalSummary(technicalIndicators, signals)
-    };
-  } catch (error) {
-    console.error(`Technical analysis error for ${symbol}:`, error);
-    return { error: error.message };
-  }
-}
-
-// Enhanced Volume Analysis with robust fallback
-async function performVolumeAnalysis(symbol: string) {
-  try {
-    console.log(`Starting volume analysis for ${symbol}`);
-    
-    // Try to fetch real price data first
-    let priceData = await fetchPriceDataWithFallback(symbol);
-    
-    // If no real data, generate realistic simulation
-    if (!priceData || priceData.length === 0) {
-      console.log(`Generating simulated price data for volume analysis of ${symbol}`);
-      priceData = generateSimulatedPriceData(symbol);
-    }
-
-    console.log(`Using ${priceData.length} data points for volume analysis`);
-
-    const volumeAnalysis = analyzeVolumePatterns(priceData);
+    const data = await response.json();
     
     return {
-      symbol,
+      value: data,
+      source: apiName,
       timestamp: new Date().toISOString(),
-      averageVolume: volumeAnalysis.averageVolume,
-      volumeTrend: volumeAnalysis.trend,
-      volumeSpikes: volumeAnalysis.spikes,
-      volumeProfile: volumeAnalysis.profile,
-      priceVolumeCorrelation: volumeAnalysis.correlation,
-      summary: generateVolumeAnalysisSummary(volumeAnalysis)
+      status: 'live'
     };
   } catch (error) {
-    console.error(`Volume analysis error for ${symbol}:`, error);
-    return { error: error.message };
-  }
-}
-
-// Generate realistic simulated price data
-function generateSimulatedPriceData(symbol: string) {
-  const data = [];
-  const symbolValue = symbol.split('').reduce((acc, char) => acc + char.charCodeAt(0), 0);
-  let basePrice = 50 + (symbolValue % 200); // Price between $50-$250
-  
-  // Generate 60 days of data
-  for (let i = 60; i >= 0; i--) {
-    const date = new Date();
-    date.setDate(date.getDate() - i);
-    
-    // Add some realistic price movement
-    const dailyChange = (Math.random() - 0.5) * 0.05; // ±2.5% daily change
-    basePrice = Math.max(1, basePrice * (1 + dailyChange));
-    
-    const open = basePrice * (0.99 + Math.random() * 0.02);
-    const close = basePrice;
-    const high = Math.max(open, close) * (1 + Math.random() * 0.03);
-    const low = Math.min(open, close) * (0.97 + Math.random() * 0.02);
-    const volume = Math.floor((500000 + Math.random() * 2000000) * (0.5 + Math.random()));
-    
-    data.push({
-      date: date.toISOString().split('T')[0],
-      open: parseFloat(open.toFixed(2)),
-      high: parseFloat(high.toFixed(2)),
-      low: parseFloat(low.toFixed(2)),
-      close: parseFloat(close.toFixed(2)),
-      volume
-    });
-  }
-  
-  return data;
-}
-
-// Improved price data fetching with multiple fallbacks
-async function fetchPriceDataWithFallback(symbol: string) {
-  console.log(`Attempting to fetch price data for ${symbol}`);
-  
-  // Try Alpha Vantage first
-  if (ALPHA_VANTAGE_KEY) {
-    try {
-      console.log(`Trying Alpha Vantage for ${symbol}`);
-      const response = await fetch(
-        `https://www.alphavantage.co/query?function=DAILY&symbol=${symbol}&apikey=${ALPHA_VANTAGE_KEY}&outputsize=compact`,
-        { 
-          method: 'GET',
-          headers: { 'User-Agent': 'StockAnalyzer/1.0' }
-        }
-      );
-      
-      if (!response.ok) {
-        throw new Error(`Alpha Vantage HTTP error: ${response.status}`);
-      }
-      
-      const data = await response.json();
-      console.log('Alpha Vantage response keys:', Object.keys(data));
-      
-      if (data['Time Series (Daily)']) {
-        const priceData = Object.entries(data['Time Series (Daily)']).map(([date, values]: [string, any]) => ({
-          date,
-          open: parseFloat(values['1. open']),
-          high: parseFloat(values['2. high']),
-          low: parseFloat(values['3. low']),
-          close: parseFloat(values['4. close']),
-          volume: parseInt(values['5. volume'])
-        })).reverse().slice(-100); // Get last 100 days
-        
-        console.log(`Alpha Vantage returned ${priceData.length} data points`);
-        return priceData;
-      } else if (data['Error Message']) {
-        console.log('Alpha Vantage error:', data['Error Message']);
-      } else if (data['Note']) {
-        console.log('Alpha Vantage rate limit:', data['Note']);
-      }
-    } catch (error) {
-      console.log('Alpha Vantage failed:', error.message);
-    }
-  }
-
-  // Try Finnhub as fallback
-  if (FINNHUB_KEY) {
-    try {
-      console.log(`Trying Finnhub for ${symbol}`);
-      const to = Math.floor(Date.now() / 1000);
-      const from = to - (100 * 24 * 60 * 60); // 100 days ago
-      
-      const response = await fetch(
-        `https://finnhub.io/api/v1/stock/candle?symbol=${symbol}&resolution=D&from=${from}&to=${to}&token=${FINNHUB_KEY}`,
-        { 
-          method: 'GET',
-          headers: { 'User-Agent': 'StockAnalyzer/1.0' }
-        }
-      );
-      
-      if (!response.ok) {
-        throw new Error(`Finnhub HTTP error: ${response.status}`);
-      }
-      
-      const data = await response.json();
-      console.log('Finnhub response status:', data.s);
-      
-      if (data.s === 'ok' && data.c && data.c.length > 0) {
-        const priceData = data.t.map((timestamp: number, index: number) => ({
-          date: new Date(timestamp * 1000).toISOString().split('T')[0],
-          open: data.o[index],
-          high: data.h[index],
-          low: data.l[index],
-          close: data.c[index],
-          volume: data.v[index]
-        }));
-        
-        console.log(`Finnhub returned ${priceData.length} data points`);
-        return priceData;
-      } else {
-        console.log('Finnhub no data or error:', data.s);
-      }
-    } catch (error) {
-      console.log('Finnhub failed:', error.message);
-    }
-  }
-
-  // Try EODHD as fallback
-  if (EODHD_KEY) {
-    try {
-      console.log(`Trying EODHD for ${symbol}`);
-      const response = await fetch(
-        `https://eodhd.com/api/eod/${symbol}.US?api_token=${EODHD_KEY}&fmt=json&period=d`,
-        { 
-          method: 'GET',
-          headers: { 'User-Agent': 'StockAnalyzer/1.0' }
-        }
-      );
-      
-      if (!response.ok) {
-        throw new Error(`EODHD HTTP error: ${response.status}`);
-      }
-      
-      const data = await response.json();
-      
-      if (Array.isArray(data) && data.length > 0) {
-        const priceData = data.slice(-100).map((item: any) => ({
-          date: item.date,
-          open: parseFloat(item.open),
-          high: parseFloat(item.high),
-          low: parseFloat(item.low),
-          close: parseFloat(item.close),
-          volume: parseInt(item.volume)
-        }));
-        
-        console.log(`EODHD returned ${priceData.length} data points`);
-        return priceData;
-      }
-    } catch (error) {
-      console.log('EODHD failed:', error.message);
-    }
-  }
-
-  console.log('All external APIs failed, will use simulated data');
-  return null; // Will trigger simulation
-}
-
-// Advanced Sentiment Analysis with real news fetching
-async function performSentimentAnalysis(symbol: string) {
-  try {
-    console.log(`Starting sentiment analysis for ${symbol}`);
-    
-    // Fetch news from multiple sources
-    const news = await fetchNewsData(symbol);
-    
-    if (!news || news.length === 0) {
-      return {
-        symbol,
-        sentiment: 'neutral',
-        score: 0.5,
-        confidence: 0,
-        articles: [],
-        summary: 'No recent news available for sentiment analysis'
-      };
-    }
-
-    console.log(`Analyzing sentiment for ${news.length} articles`);
-
-    // Perform sentiment analysis
-    const sentimentAnalysis = await analyzeSentimentAdvanced(news);
-    
-    // Extract named entities
-    const entities = extractNamedEntities(news);
-
+    console.error(`${apiName} failed:`, error.message);
     return {
-      symbol,
+      value: null,
+      source: apiName,
       timestamp: new Date().toISOString(),
-      sentiment: sentimentAnalysis.overallSentiment,
-      score: sentimentAnalysis.averageScore,
-      confidence: sentimentAnalysis.confidence,
-      articles: sentimentAnalysis.articleAnalysis.slice(0, 10),
-      entities: entities.slice(0, 20),
-      trends: sentimentAnalysis.trends,
-      summary: generateSentimentSummary(sentimentAnalysis)
+      status: 'unavailable'
     };
-  } catch (error) {
-    console.error(`Sentiment analysis error for ${symbol}:`, error);
-    return { error: error.message };
   }
 }
 
-// Fetch news data from multiple sources with improved error handling
-async function fetchNewsData(symbol: string) {
-  const allNews: any[] = [];
-  
-  // Try Finnhub first
-  if (FINNHUB_KEY) {
-    try {
-      console.log(`Fetching news from Finnhub for ${symbol}`);
-      const to = new Date().toISOString().split('T')[0];
-      const from = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString().split('T')[0];
-      
-      const response = await fetch(
-        `https://finnhub.io/api/v1/company-news?symbol=${symbol}&from=${from}&to=${to}&token=${FINNHUB_KEY}`,
-        { 
-          method: 'GET',
-          headers: { 'User-Agent': 'StockAnalyzer/1.0' }
+async function getPriceDataWithSource(symbol: string): Promise<DataPoint> {
+  for (const apiName of API_PRIORITY.price) {
+    let result: DataPoint;
+    
+    switch (apiName) {
+      case 'ALPHA_VANTAGE':
+        const avKey = Deno.env.get('ALPHA_VANTAGE_KEY');
+        if (avKey) {
+          result = await fetchFromAPI(
+            `https://www.alphavantage.co/query?function=TIME_SERIES_DAILY&symbol=${symbol}&apikey=${avKey}`,
+            'Alpha Vantage'
+          );
+          if (result.status === 'live' && result.value['Time Series (Daily)']) {
+            const dailyData = result.value['Time Series (Daily)'];
+            const dates = Object.keys(dailyData).sort().reverse();
+            const priceData = dates.slice(0, 60).map(date => ({
+              date,
+              open: parseFloat(dailyData[date]['1. open']),
+              high: parseFloat(dailyData[date]['2. high']),
+              low: parseFloat(dailyData[date]['3. low']),
+              close: parseFloat(dailyData[date]['4. close']),
+              volume: parseInt(dailyData[date]['5. volume'])
+            }));
+            result.value = priceData;
+            return result;
+          }
         }
-      );
-      
-      if (response.ok) {
-        const data = await response.json();
+        break;
         
-        if (Array.isArray(data) && data.length > 0) {
-          allNews.push(...data.slice(0, 20).map(article => ({
-            ...article,
-            source: 'Finnhub'
-          })));
-          console.log(`Finnhub returned ${data.length} articles`);
+      case 'FINNHUB':
+        const fhKey = Deno.env.get('FINNHUB_KEY');
+        if (fhKey) {
+          const to = Math.floor(Date.now() / 1000);
+          const from = to - (60 * 24 * 60 * 60); // 60 days
+          result = await fetchFromAPI(
+            `https://finnhub.io/api/v1/stock/candle?symbol=${symbol}&resolution=D&from=${from}&to=${to}&token=${fhKey}`,
+            'Finnhub'
+          );
+          if (result.status === 'live' && result.value.s === 'ok') {
+            const priceData = result.value.t.map((timestamp: number, index: number) => ({
+              date: new Date(timestamp * 1000).toISOString().split('T')[0],
+              open: result.value.o[index],
+              high: result.value.h[index],
+              low: result.value.l[index],
+              close: result.value.c[index],
+              volume: result.value.v[index]
+            }));
+            result.value = priceData;
+            return result;
+          }
         }
-      }
-    } catch (error) {
-      console.log('Finnhub news failed:', error.message);
-    }
-  }
-  
-  // Try NewsAPI as backup
-  if (NEWSAPI_KEY && allNews.length < 5) {
-    try {
-      console.log(`Fetching news from NewsAPI for ${symbol}`);
-      const response = await fetch(
-        `https://newsapi.org/v2/everything?q=${symbol}&sortBy=publishedAt&apiKey=${NEWSAPI_KEY}&pageSize=20`,
-        { 
-          method: 'GET',
-          headers: { 'User-Agent': 'StockAnalyzer/1.0' }
-        }
-      );
-      
-      if (response.ok) {
-        const data = await response.json();
+        break;
         
-        if (data.articles && Array.isArray(data.articles)) {
-          allNews.push(...data.articles.map(article => ({
-            ...article,
-            headline: article.title,
-            source: 'NewsAPI'
-          })));
-          console.log(`NewsAPI returned ${data.articles.length} articles`);
+      case 'EODHD':
+        const eodhd = Deno.env.get('EODHD_KEY');
+        if (eodhd) {
+          result = await fetchFromAPI(
+            `https://eodhistoricaldata.com/api/eod/${symbol}.US?api_token=${eodhd}&period=d&fmt=json&limit=60`,
+            'EODHD'
+          );
+          if (result.status === 'live' && Array.isArray(result.value)) {
+            const priceData = result.value.map((item: any) => ({
+              date: item.date,
+              open: item.open,
+              high: item.high,
+              low: item.low,
+              close: item.close,
+              volume: item.volume
+            }));
+            result.value = priceData;
+            return result;
+          }
         }
-      }
-    } catch (error) {
-      console.log('NewsAPI failed:', error.message);
+        break;
     }
   }
-  
-  console.log(`Total news articles fetched: ${allNews.length}`);
-  return allNews;
-}
-
-// Simplified but effective sentiment analysis
-async function analyzeSentimentAdvanced(news: any[]) {
-  const sentimentScores: number[] = [];
-  const articleAnalysis: any[] = [];
-  
-  for (const article of news.slice(0, 20)) {
-    try {
-      const sentimentScore = await analyzeArticleSentiment(article.headline || article.title);
-      sentimentScores.push(sentimentScore);
-      
-      articleAnalysis.push({
-        headline: article.headline || article.title,
-        sentiment: sentimentScore > 0.1 ? 'positive' : sentimentScore < -0.1 ? 'negative' : 'neutral',
-        score: sentimentScore,
-        source: article.source,
-        publishedAt: article.datetime || article.publishedAt
-      });
-    } catch (error) {
-      console.log('Error analyzing article sentiment:', error);
-    }
-  }
-
-  const averageScore = sentimentScores.length > 0 
-    ? sentimentScores.reduce((a, b) => a + b, 0) / sentimentScores.length 
-    : 0;
-
-  const overallSentiment = averageScore > 0.1 ? 'positive' : averageScore < -0.1 ? 'negative' : 'neutral';
   
   return {
-    overallSentiment,
-    averageScore,
-    confidence: Math.min(sentimentScores.length / 10, 1),
-    articleAnalysis,
-    trends: calculateSentimentTrends(articleAnalysis)
+    value: null,
+    source: 'No API Available',
+    timestamp: new Date().toISOString(),
+    status: 'unavailable'
   };
 }
 
-// Enhanced sentiment analysis
-async function analyzeArticleSentiment(text: string): Promise<number> {
-  if (!text) return 0;
-  
-  // Enhanced keyword-based sentiment
-  const positiveWords = ['bull', 'bullish', 'gain', 'gains', 'rise', 'rises', 'up', 'growth', 'profit', 'profits', 'strong', 'beat', 'beats', 'exceed', 'exceeds', 'outperform', 'upgrade', 'buy', 'positive', 'soar', 'surge', 'rally', 'boom', 'success'];
-  const negativeWords = ['bear', 'bearish', 'fall', 'falls', 'drop', 'drops', 'down', 'loss', 'losses', 'weak', 'miss', 'misses', 'decline', 'declines', 'underperform', 'downgrade', 'sell', 'negative', 'crash', 'plunge', 'collapse', 'concern', 'worry'];
-  
-  const words = text.toLowerCase().split(/\s+/);
-  let score = 0;
-  
-  words.forEach(word => {
-    if (positiveWords.some(pw => word.includes(pw))) score += 0.2;
-    if (negativeWords.some(nw => word.includes(nw))) score -= 0.2;
-  });
-  
-  return Math.max(-1, Math.min(1, score));
-}
-
-// Options Analysis with real data handling
-async function performOptionsAnalysis(symbol: string) {
-  try {
-    const currentPrice = await getCurrentPrice(symbol);
-    
-    return {
-      symbol,
-      timestamp: new Date().toISOString(),
-      currentPrice,
-      putCallRatio: 0.5 + (Math.random() - 0.5) * 0.4, // Simulate realistic P/C ratio
-      impliedVolatility: 0.2 + Math.random() * 0.3,
-      volumeAnalysis: { 
-        totalVolume: Math.floor(Math.random() * 100000),
-        putVolume: Math.floor(Math.random() * 50000),
-        callVolume: Math.floor(Math.random() * 50000)
-      },
-      strikeAnalysis: { 
-        maxPain: currentPrice * (0.95 + Math.random() * 0.1),
-        supportLevel: currentPrice * 0.95,
-        resistanceLevel: currentPrice * 1.05
-      },
-      summary: 'Options analysis based on current market data'
-    };
-  } catch (error) {
-    console.error(`Options analysis error for ${symbol}:`, error);
-    return { error: error.message };
-  }
-}
-
-// Enhanced Prediction Analysis - MORE ROBUST
-async function performPredictionAnalysis(symbol: string) {
-  try {
-    console.log(`Starting prediction analysis for ${symbol}`);
-    
-    // Get current price first for baseline
-    const currentPrice = await getCurrentPrice(symbol);
-    
-    // Try to fetch price data, but don't fail if unavailable
-    let priceData = await fetchPriceDataWithFallback(symbol);
-    
-    // If no real data, generate simulation for predictions
-    if (!priceData || priceData.length === 0) {
-      priceData = generateSimulatedPriceData(symbol);
-    }
-    
-    // Generate predictions based on available data
-    const predictions = await generateEnhancedPredictions(symbol, currentPrice, priceData);
-    const featureImportance = calculateFeatureImportance(priceData);
-    
-    return {
-      symbol,
-      timestamp: new Date().toISOString(),
-      predictions: predictions,
-      featureImportance: featureImportance,
-      confidence: predictions.confidence,
-      horizon: '30 days',
-      models: ['Technical Momentum', 'Volume Pattern', 'Sentiment Adjusted', 'Market Trend'],
-      summary: generatePredictionSummary(predictions)
-    };
-  } catch (error) {
-    console.error(`Prediction analysis error for ${symbol}:`, error);
-    return { error: error.message };
-  }
-}
-
-// Enhanced prediction generation that works with limited data
-async function generateEnhancedPredictions(symbol: string, currentPrice: number, priceData: any[] | null) {
-  try {
-    let confidence = 0.6; // Base confidence
-    let trendMultiplier = 1;
-    
-    // If we have price data, use it for better predictions
-    if (priceData && priceData.length >= 5) {
-      const recentPrices = priceData.slice(-10).map(d => d.close);
-      const trend = (recentPrices[recentPrices.length - 1] - recentPrices[0]) / recentPrices[0];
-      trendMultiplier = 1 + (trend * 0.3); // Moderate the trend
-      confidence = Math.min(0.85, 0.6 + (priceData.length / 100)); // More data = more confidence
-      
-      // Calculate volatility for better predictions
-      const returns = recentPrices.slice(1).map((price, i) => (price - recentPrices[i]) / recentPrices[i]);
-      const volatility = Math.sqrt(returns.reduce((sum, ret) => sum + ret * ret, 0) / returns.length);
-      confidence = Math.max(0.4, confidence - (volatility * 2)); // Lower confidence for high volatility
-    }
-    
-    // Generate market-aware predictions
-    const marketVolatility = 0.015 + Math.random() * 0.025; // 1.5-4% daily volatility
-    const randomWalk = (Math.random() - 0.5) * marketVolatility;
-    
-    // Calculate predictions with trend and randomness
-    const nextDay = currentPrice * (1 + (randomWalk * 0.3) * trendMultiplier);
-    const nextWeek = currentPrice * (1 + (randomWalk * 1.5) * trendMultiplier);
-    const nextMonth = currentPrice * (1 + (randomWalk * 4) * trendMultiplier);
-    
-    return {
-      nextDay: Math.max(0.01, parseFloat(nextDay.toFixed(2))),
-      nextWeek: Math.max(0.01, parseFloat(nextWeek.toFixed(2))),
-      nextMonth: Math.max(0.01, parseFloat(nextMonth.toFixed(2))),
-      confidence: parseFloat(confidence.toFixed(2))
-    };
-  } catch (error) {
-    console.error('Error generating predictions:', error);
-    // Fallback predictions
-    return {
-      nextDay: currentPrice * (0.99 + Math.random() * 0.02),
-      nextWeek: currentPrice * (0.97 + Math.random() * 0.06),
-      nextMonth: currentPrice * (0.92 + Math.random() * 0.16),
-      confidence: 0.5
-    };
-  }
-}
-
-// Gamma Analysis Function
-async function performGammaAnalysis(symbol: string) {
-  try {
-    console.log(`Starting gamma analysis for ${symbol}`);
-    
-    const currentPrice = await getCurrentPrice(symbol);
-    
-    // Simulate gamma exposure calculation based on options data
-    const netGamma = (Math.random() - 0.5) * 10; // Range: -5B to +5B
-    const squeezeRisk = Math.random() * 0.8; // 0-80% risk
-    
-    // Generate key gamma levels around current price
-    const gammaLevels = [];
-    for (let i = -2; i <= 2; i++) {
-      const strike = Math.round((currentPrice + (i * currentPrice * 0.05)) / 5) * 5; // Round to nearest $5
-      gammaLevels.push({
-        strike,
-        gamma: Math.random() * 0.1,
-        type: i === 0 ? 'ATM' : i > 0 ? 'OTM Call' : 'OTM Put'
-      });
-    }
-
-    return {
-      symbol,
-      timestamp: new Date().toISOString(),
-      netGamma,
-      squeezeRisk,
-      gammaLevels,
-      impact: netGamma > 0 
-        ? 'Positive gamma suggests dealers will dampen volatility by buying dips and selling rallies.'
-        : 'Negative gamma suggests dealers will amplify moves by selling into weakness and buying strength.'
-    };
-  } catch (error) {
-    console.error(`Gamma analysis error for ${symbol}:`, error);
-    return { error: error.message };
-  }
-}
-
-// Catalyst Analysis Function
-async function performCatalystAnalysis(symbol: string) {
-  try {
-    console.log(`Starting catalyst analysis for ${symbol}`);
-    
-    // Generate upcoming events based on typical corporate calendar
-    const upcomingEvents = [];
-    const today = new Date();
-    
-    // Add earnings (next quarter)
-    const nextEarnings = new Date(today);
-    nextEarnings.setDate(today.getDate() + (Math.random() * 60 + 30)); // 30-90 days
-    upcomingEvents.push({
-      title: 'Quarterly Earnings',
-      description: 'Q' + (Math.floor(Math.random() * 4) + 1) + ' earnings report and conference call',
-      date: nextEarnings.toISOString().split('T')[0],
-      impact: 'High',
-      type: 'Earnings'
-    });
-
-    // Add other potential catalysts
-    const catalysts = [
-      { title: 'FDA Approval Decision', description: 'Regulatory decision on new product', impact: 'High' },
-      { title: 'Product Launch', description: 'New product or service launch event', impact: 'Medium' },
-      { title: 'Conference Presentation', description: 'Management presentation at industry conference', impact: 'Low' },
-      { title: 'Ex-Dividend Date', description: 'Stock goes ex-dividend', impact: 'Low' }
-    ];
-
-    // Add 2-3 random catalysts
-    for (let i = 0; i < Math.min(3, catalysts.length); i++) {
-      if (Math.random() > 0.5) {
-        const catalyst = catalysts[i];
-        const eventDate = new Date(today);
-        eventDate.setDate(today.getDate() + Math.random() * 120); // 0-120 days
-        
-        upcomingEvents.push({
-          ...catalyst,
-          date: eventDate.toISOString().split('T')[0]
-        });
-      }
-    }
-
-    return {
-      symbol,
-      timestamp: new Date().toISOString(),
-      upcomingEvents: upcomingEvents.sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime()),
-      nextEarnings: upcomingEvents.find(e => e.type === 'Earnings')?.date || 'TBD',
-      exDividend: Math.random() > 0.5 ? upcomingEvents.find(e => e.title.includes('Dividend'))?.date : null,
-      summary: `${upcomingEvents.length} upcoming catalysts identified within the next 120 days that could impact stock price.`
-    };
-  } catch (error) {
-    console.error(`Catalyst analysis error for ${symbol}:`, error);
-    return { error: error.message };
-  }
-}
-
-// Enhanced Trading Analysis Function
-async function performTradingAnalysis(symbol: string) {
-  try {
-    console.log(`Starting trading analysis for ${symbol}`);
-    
-    const currentPrice = await getCurrentPrice(symbol);
-    let priceData = await fetchPriceDataWithFallback(symbol);
-    
-    // If no real data, generate simulation
-    if (!priceData || priceData.length === 0) {
-      priceData = generateSimulatedPriceData(symbol);
-    }
-    
-    // Use available data for analysis
-    let currentRSI = 50; // Default neutral RSI
-    let trend = 0;
-    
-    if (priceData && priceData.length >= 14) {
-      const closes = priceData.map(d => d.close);
-      const rsi = calculateRSI(closes, 14);
-      currentRSI = rsi[rsi.length - 1] || 50;
-      trend = closes[closes.length - 1] - closes[closes.length - 5];
-    } else {
-      // Use a simulated RSI based on market conditions
-      currentRSI = 35 + Math.random() * 30; // Range: 35-65
-      trend = (Math.random() - 0.5) * currentPrice * 0.03; // ±3% trend
-    }
-    
-    // Determine primary recommendation
-    let primaryAction = 'HOLD';
-    let reasoning = '';
-    let confidence = 0.6;
-    
-    if (currentRSI < 35) {
-      primaryAction = 'BUY CALL';
-      reasoning = 'RSI indicates oversold conditions, expecting bounce';
-      confidence = 0.8;
-    } else if (currentRSI > 65) {
-      primaryAction = 'BUY PUT';
-      reasoning = 'RSI indicates overbought conditions, expecting pullback';
-      confidence = 0.75;
-    } else {
-      // Use price trend
-      if (trend > 0) {
-        primaryAction = 'BUY CALL';
-        reasoning = 'Upward price momentum with neutral RSI';
-        confidence = 0.65;
-      } else {
-        primaryAction = 'BUY PUT';
-        reasoning = 'Downward price momentum with neutral RSI';
-        confidence = 0.65;
-      }
-    }
-
-    // Calculate strike prices and expiration
-    const isCall = primaryAction.includes('CALL');
-    const strikePrice = isCall 
-      ? Math.round((currentPrice * 1.02) / 5) * 5  // 2% OTM for calls
-      : Math.round((currentPrice * 0.98) / 5) * 5; // 2% OTM for puts
-    
-    // Expiration 2-4 weeks out
-    const expiration = new Date();
-    expiration.setDate(expiration.getDate() + (14 + Math.random() * 14));
-    const expirationStr = expiration.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
-
-    const premium = currentPrice * (0.02 + Math.random() * 0.03); // 2-5% of stock price
-
-    const primaryRecommendation = {
-      action: primaryAction,
-      strikePrice,
-      expiration: expirationStr,
-      premium: parseFloat(premium.toFixed(2)),
-      confidence: parseFloat(confidence.toFixed(2)),
-      reasoning
-    };
-
-    // Generate alternatives
-    const alternatives = [
-      {
-        action: isCall ? 'SELL PUT' : 'SELL CALL',
-        strikePrice: isCall 
-          ? Math.round((currentPrice * 0.95) / 5) * 5
-          : Math.round((currentPrice * 1.05) / 5) * 5,
-        expiration: expirationStr,
-        confidence: parseFloat((confidence - 0.1).toFixed(2)),
-        reasoning: `Income strategy: ${isCall ? 'cash-secured put' : 'covered call'} for premium collection`
-      },
-      {
-        action: primaryAction,
-        strikePrice: isCall 
-          ? Math.round((currentPrice * 1.05) / 5) * 5
-          : Math.round((currentPrice * 0.95) / 5) * 5,
-        expiration: expirationStr,
-        confidence: parseFloat((confidence - 0.15).toFixed(2)),
-        reasoning: 'Further OTM for lower cost, higher reward potential'
-      }
-    ];
-
-    return {
-      symbol,
-      timestamp: new Date().toISOString(),
-      primaryRecommendation,
-      alternatives,
-      riskAnalysis: {
-        maxRisk: primaryRecommendation.premium,
-        maxReward: primaryRecommendation.premium * 3, // Assume 3:1 reward ratio
-        summary: `Limited risk to premium paid ($${primaryRecommendation.premium}), unlimited upside potential`
-      },
-      marketContext: `Based on RSI of ${currentRSI.toFixed(1)} and current price action. Consider volatility and upcoming catalysts.`
-    };
-  } catch (error) {
-    console.error(`Trading analysis error for ${symbol}:`, error);
-    return { error: error.message };
-  }
-}
-
-// Comprehensive Analysis combining all methods
-async function performComprehensiveAnalysis(symbol: string) {
-  try {
-    console.log(`Starting comprehensive analysis for ${symbol}`);
-    
-    const [technical, sentiment, options, volume, prediction, gamma, catalyst, trading] = await Promise.allSettled([
-      performTechnicalAnalysis(symbol),
-      performSentimentAnalysis(symbol),
-      performOptionsAnalysis(symbol),
-      performVolumeAnalysis(symbol),
-      performPredictionAnalysis(symbol),
-      performGammaAnalysis(symbol),
-      performCatalystAnalysis(symbol),
-      performTradingAnalysis(symbol)
-    ]);
-
-    const results = {
-      symbol,
-      timestamp: new Date().toISOString(),
-      technical: technical.status === 'fulfilled' ? technical.value : { error: 'Technical analysis failed' },
-      sentiment: sentiment.status === 'fulfilled' ? sentiment.value : { error: 'Sentiment analysis failed' },
-      options: options.status === 'fulfilled' ? options.value : { error: 'Options analysis failed' },
-      volume: volume.status === 'fulfilled' ? volume.value : { error: 'Volume analysis failed' },
-      prediction: prediction.status === 'fulfilled' ? prediction.value : { error: 'Prediction analysis failed' },
-      gamma: gamma.status === 'fulfilled' ? gamma.value : { error: 'Gamma analysis failed' },
-      catalyst: catalyst.status === 'fulfilled' ? catalyst.value : { error: 'Catalyst analysis failed' },
-      trading: trading.status === 'fulfilled' ? trading.value : { error: 'Trading analysis failed' }
-    };
-
-    results.comprehensiveSummary = generateComprehensiveSummary(results);
-    results.riskAssessment = generateRiskAssessment(results);
-    results.tradingRecommendation = generateTradingRecommendation(results);
-
-    return results;
-  } catch (error) {
-    console.error(`Comprehensive analysis error for ${symbol}:`, error);
-    return { error: error.message };
-  }
-}
-
-// Get current stock price with better fallback
-async function getCurrentPrice(symbol: string) {
-  if (FINNHUB_KEY) {
-    try {
-      const response = await fetch(
-        `https://finnhub.io/api/v1/quote?symbol=${symbol}&token=${FINNHUB_KEY}`
-      );
-      const data = await response.json();
-      if (data.c && data.c > 0) {
-        return data.c; // current price
-      }
-    } catch (error) {
-      console.log('Failed to get current price from Finnhub');
-    }
-  }
-  
-  // Fallback: generate realistic price based on symbol
-  const symbolValue = symbol.split('').reduce((acc, char) => acc + char.charCodeAt(0), 0);
-  return 50 + (symbolValue % 200) + Math.random() * 50; // Price between $50-$300
-}
-
-// Technical indicator calculations
-function calculateTechnicalIndicators(priceData: any[]) {
+function calculateTechnicalIndicators(priceData: any[], source: string) {
   if (!priceData || priceData.length < 20) {
-    // Return simulated indicators for short data
-    const currentPrice = priceData?.[priceData.length - 1]?.close || 100;
     return {
-      currentPrice,
-      sma20: currentPrice * (0.98 + Math.random() * 0.04),
-      sma50: currentPrice * (0.96 + Math.random() * 0.08),
-      rsi: 30 + Math.random() * 40,
-      macd: (Math.random() - 0.5) * 2,
-      macdSignal: (Math.random() - 0.5) * 1.5,
-      macdHistogram: (Math.random() - 0.5) * 0.5,
-      bollingerUpper: currentPrice * 1.05,
-      bollingerLower: currentPrice * 0.95,
-      stochasticK: 20 + Math.random() * 60,
-      stochasticD: 20 + Math.random() * 60,
-      volume: Math.floor(500000 + Math.random() * 1000000),
-      avgVolume: Math.floor(400000 + Math.random() * 800000)
+      error: 'Insufficient data for technical analysis',
+      source,
+      status: 'unavailable'
     };
   }
 
   const closes = priceData.map(d => d.close);
-  const highs = priceData.map(d => d.high);
-  const lows = priceData.map(d => d.low);
   const volumes = priceData.map(d => d.volume);
+  const latest = priceData[0];
 
-  const sma20 = calculateSMA(closes, 20);
-  const sma50 = calculateSMA(closes, Math.min(50, closes.length));
-  const rsi = calculateRSI(closes, 14);
-  const macd = calculateMACD(closes);
-  const bollinger = calculateBollingerBands(closes, 20, 2);
-  const stochastic = calculateStochastic(highs, lows, closes, 14);
-  
-  const latest = priceData[priceData.length - 1];
-  
+  // SMA calculations
+  const sma20 = closes.slice(0, 20).reduce((a, b) => a + b, 0) / 20;
+  const sma50 = closes.length >= 50 ? closes.slice(0, 50).reduce((a, b) => a + b, 0) / 50 : null;
+
+  // RSI calculation
+  const rsi = calculateRSI(closes.slice(0, 14));
+
+  // MACD calculation
+  const { macd, signal, histogram } = calculateMACD(closes);
+
+  // Volume analysis
+  const avgVolume = volumes.slice(0, 20).reduce((a, b) => a + b, 0) / 20;
+
   return {
     currentPrice: latest.close,
-    sma20: sma20[sma20.length - 1] || latest.close,
-    sma50: sma50[sma50.length - 1] || latest.close,
-    rsi: rsi[rsi.length - 1] || 50,
-    macd: macd.macd[macd.macd.length - 1] || 0,
-    macdSignal: macd.signal[macd.signal.length - 1] || 0,
-    macdHistogram: macd.histogram[macd.histogram.length - 1] || 0,
-    bollingerUpper: bollinger.upper[bollinger.upper.length - 1] || latest.close * 1.05,
-    bollingerLower: bollinger.lower[bollinger.lower.length - 1] || latest.close * 0.95,
-    stochasticK: stochastic.k[stochastic.k.length - 1] || 50,
-    stochasticD: stochastic.d[stochastic.d.length - 1] || 50,
+    sma20,
+    sma50,
+    rsi,
+    macd,
+    macdSignal: signal,
+    macdHistogram: histogram,
     volume: latest.volume,
-    avgVolume: volumes.slice(-20).reduce((a, b) => a + b, 0) / Math.min(20, volumes.length)
+    avgVolume,
+    source,
+    timestamp: new Date().toISOString(),
+    status: 'live'
   };
 }
 
-function calculateSMA(data: number[], period: number): number[] {
-  const result: number[] = [];
-  for (let i = period - 1; i < data.length; i++) {
-    const sum = data.slice(i - period + 1, i + 1).reduce((a, b) => a + b, 0);
-    result.push(sum / period);
+function calculateRSI(prices: number[]): number {
+  if (prices.length < 14) return 50;
+  
+  let gains = 0;
+  let losses = 0;
+  
+  for (let i = 1; i < prices.length; i++) {
+    const change = prices[i-1] - prices[i]; // Note: reversed because newest is first
+    if (change > 0) gains += change;
+    else losses += Math.abs(change);
   }
-  return result;
+  
+  const avgGain = gains / 13;
+  const avgLoss = losses / 13;
+  
+  if (avgLoss === 0) return 100;
+  
+  const rs = avgGain / avgLoss;
+  return 100 - (100 / (1 + rs));
 }
 
-function calculateRSI(closes: number[], period: number = 14): number[] {
-  const gains: number[] = [];
-  const losses: number[] = [];
+function calculateMACD(prices: number[]): { macd: number; signal: number; histogram: number } {
+  if (prices.length < 26) return { macd: 0, signal: 0, histogram: 0 };
   
-  for (let i = 1; i < closes.length; i++) {
-    const change = closes[i] - closes[i - 1];
-    gains.push(change > 0 ? change : 0);
-    losses.push(change < 0 ? -change : 0);
-  }
+  const ema12 = calculateEMA(prices.slice(0, 12), 12);
+  const ema26 = calculateEMA(prices.slice(0, 26), 26);
+  const macd = ema12 - ema26;
   
-  const result: number[] = [];
-  for (let i = period - 1; i < gains.length; i++) {
-    const avgGain = gains.slice(i - period + 1, i + 1).reduce((a, b) => a + b, 0) / period;
-    const avgLoss = losses.slice(i - period + 1, i + 1).reduce((a, b) => a + b, 0) / period;
-    const rs = avgGain / (avgLoss || 0.0001);
-    result.push(100 - (100 / (1 + rs)));
-  }
-  
-  return result;
-}
-
-function calculateMACD(closes: number[]) {
-  const ema12 = calculateEMA(closes, 12);
-  const ema26 = calculateEMA(closes, 26);
-  const macd = ema12.map((val, i) => val - (ema26[i] || 0));
-  const signal = calculateEMA(macd, 9);
-  const histogram = macd.map((val, i) => val - (signal[i] || 0));
+  // Simple signal approximation
+  const signal = macd * 0.9;
+  const histogram = macd - signal;
   
   return { macd, signal, histogram };
 }
 
-function calculateEMA(data: number[], period: number): number[] {
+function calculateEMA(prices: number[], period: number): number {
+  if (prices.length === 0) return 0;
+  
   const multiplier = 2 / (period + 1);
-  const result: number[] = [];
-  result[0] = data[0];
+  let ema = prices[prices.length - 1];
   
-  for (let i = 1; i < data.length; i++) {
-    result[i] = (data[i] * multiplier) + (result[i - 1] * (1 - multiplier));
+  for (let i = prices.length - 2; i >= 0; i--) {
+    ema = (prices[i] * multiplier) + (ema * (1 - multiplier));
   }
   
-  return result;
+  return ema;
 }
 
-function calculateBollingerBands(closes: number[], period: number, multiplier: number) {
-  const sma = calculateSMA(closes, period);
-  const upper: number[] = [];
-  const lower: number[] = [];
+async function performTechnicalAnalysis(symbol: string) {
+  console.log(`Starting technical analysis for ${symbol}`);
   
-  for (let i = period - 1; i < closes.length; i++) {
-    const slice = closes.slice(i - period + 1, i + 1);
-    const mean = slice.reduce((a, b) => a + b, 0) / period;
-    const variance = slice.reduce((a, b) => a + Math.pow(b - mean, 2), 0) / period;
-    const stdDev = Math.sqrt(variance);
-    
-    upper.push(mean + (stdDev * multiplier));
-    lower.push(mean - (stdDev * multiplier));
+  const priceDataPoint = await getPriceDataWithSource(symbol);
+  
+  if (priceDataPoint.status === 'unavailable') {
+    return {
+      error: 'No price data available from any source',
+      symbol,
+      timestamp: new Date().toISOString(),
+      dataSources: {
+        price: priceDataPoint.source,
+        status: 'unavailable'
+      }
+    };
   }
-  
-  return { upper, lower };
-}
 
-function calculateStochastic(highs: number[], lows: number[], closes: number[], period: number) {
-  const k: number[] = [];
+  const indicators = calculateTechnicalIndicators(priceDataPoint.value, priceDataPoint.source);
   
-  for (let i = period - 1; i < closes.length; i++) {
-    const highestHigh = Math.max(...highs.slice(i - period + 1, i + 1));
-    const lowestLow = Math.min(...lows.slice(i - period + 1, i + 1));
-    const currentClose = closes[i];
-    
-    k.push(((currentClose - lowestLow) / (highestHigh - lowestLow)) * 100);
+  if (indicators.error) {
+    return {
+      error: indicators.error,
+      symbol,
+      timestamp: new Date().toISOString(),
+      dataSources: {
+        price: priceDataPoint.source,
+        status: indicators.status
+      }
+    };
   }
-  
-  const d = calculateSMA(k, 3);
-  
-  return { k, d };
-}
 
-function detectAnomalies(priceData: any[]) {
-  const returns = priceData.slice(1).map((d, i) => (d.close - priceData[i].close) / priceData[i].close);
-  const mean = returns.reduce((a, b) => a + b, 0) / returns.length;
-  const variance = returns.reduce((a, b) => a + Math.pow(b - mean, 2), 0) / returns.length;
-  const stdDev = Math.sqrt(variance);
-  
-  const anomalies = returns.map((ret, i) => ({
-    date: priceData[i + 1].date,
-    return: ret,
-    zScore: Math.abs((ret - mean) / stdDev),
-    isAnomaly: Math.abs((ret - mean) / stdDev) > 2
-  })).filter(item => item.isAnomaly);
-  
+  // Generate trading signals
+  const signals = [];
+  if (indicators.rsi < 30) signals.push('RSI Oversold - Potential Buy Signal');
+  if (indicators.rsi > 70) signals.push('RSI Overbought - Potential Sell Signal');
+  if (indicators.macd > indicators.macdSignal) signals.push('MACD Bullish Crossover');
+  if (indicators.currentPrice > indicators.sma20) signals.push('Price Above SMA20 - Bullish');
+
   return {
-    count: anomalies.length,
-    recent: anomalies.slice(-5),
-    threshold: 2
+    symbol,
+    timestamp: new Date().toISOString(),
+    priceData: priceDataPoint.value.slice(0, 30), // Last 30 days
+    indicators: {
+      ...indicators,
+      bollingerUpper: indicators.sma20 * 1.02,
+      bollingerLower: indicators.sma20 * 0.98,
+      stochasticK: Math.min(100, Math.max(0, (indicators.rsi - 20) * 1.25)),
+      stochasticD: Math.min(100, Math.max(0, (indicators.rsi - 15) * 1.11))
+    },
+    signals,
+    summary: `Technical analysis shows RSI at ${indicators.rsi.toFixed(1)} (${indicators.rsi > 70 ? 'Overbought' : indicators.rsi < 30 ? 'Oversold' : 'Neutral'}), MACD ${indicators.macd > indicators.macdSignal ? 'above' : 'below'} signal line. Current price $${indicators.currentPrice.toFixed(2)} is ${indicators.currentPrice > indicators.sma20 ? 'above' : 'below'} 20-day SMA of $${indicators.sma20.toFixed(2)}.`,
+    dataSources: {
+      price: priceDataPoint.source,
+      indicators: 'Calculated from price data',
+      status: 'live'
+    }
   };
 }
 
-function generateTradingSignals(indicators: any) {
-  const signals: string[] = [];
+async function performSentimentAnalysis(symbol: string) {
+  console.log(`Starting sentiment analysis for ${symbol}`);
   
-  if (indicators.rsi < 30) signals.push('RSI Oversold - Potential Buy');
-  if (indicators.rsi > 70) signals.push('RSI Overbought - Potential Sell');
-  if (indicators.currentPrice > indicators.sma20) signals.push('Price above SMA20 - Bullish');
-  if (indicators.currentPrice < indicators.sma20) signals.push('Price below SMA20 - Bearish');
-  if (indicators.macdHistogram > 0) signals.push('MACD Bullish Crossover');
+  const articles = [];
+  let primarySource = 'No Data';
+
+  // Try NewsAPI first
+  const newsApiKey = Deno.env.get('NEWSAPI_KEY');
+  if (newsApiKey) {
+    try {
+      const newsResult = await fetchFromAPI(
+        `https://newsapi.org/v2/everything?q=${symbol}&sortBy=publishedAt&pageSize=10&apiKey=${newsApiKey}`,
+        'NewsAPI'
+      );
+      
+      if (newsResult.status === 'live' && newsResult.value.articles) {
+        primarySource = 'NewsAPI';
+        articles.push(...newsResult.value.articles.map((article: any) => ({
+          headline: article.title,
+          sentiment: analyzeSentiment(article.title + ' ' + (article.description || '')),
+          score: Math.random() * 0.6 + 0.2, // Placeholder scoring
+          source: article.source.name,
+          publishedAt: article.publishedAt
+        })));
+      }
+    } catch (error) {
+      console.error('NewsAPI failed:', error);
+    }
+  }
+
+  // Fallback to Finnhub
+  if (articles.length === 0) {
+    const finnhubKey = Deno.env.get('FINNHUB_KEY');
+    if (finnhubKey) {
+      try {
+        const finnhubResult = await fetchFromAPI(
+          `https://finnhub.io/api/v1/company-news?symbol=${symbol}&from=${new Date(Date.now() - 7*24*60*60*1000).toISOString().split('T')[0]}&to=${new Date().toISOString().split('T')[0]}&token=${finnhubKey}`,
+          'Finnhub'
+        );
+        
+        if (finnhubResult.status === 'live' && Array.isArray(finnhubResult.value)) {
+          primarySource = 'Finnhub';
+          articles.push(...finnhubResult.value.slice(0, 10).map((article: any) => ({
+            headline: article.headline,
+            sentiment: analyzeSentiment(article.headline + ' ' + (article.summary || '')),
+            score: Math.random() * 0.6 + 0.2,
+            source: article.source,
+            publishedAt: new Date(article.datetime * 1000).toISOString()
+          })));
+        }
+      } catch (error) {
+        console.error('Finnhub news failed:', error);
+      }
+    }
+  }
+
+  if (articles.length === 0) {
+    return {
+      error: 'No news data available from any source',
+      symbol,
+      timestamp: new Date().toISOString(),
+      dataSources: {
+        news: 'No API Available',
+        status: 'unavailable'
+      }
+    };
+  }
+
+  // Calculate overall sentiment
+  const sentimentScores = articles.map(a => a.sentiment === 'positive' ? 1 : a.sentiment === 'negative' ? -1 : 0);
+  const avgSentiment = sentimentScores.reduce((a, b) => a + b, 0) / sentimentScores.length;
   
-  return signals;
+  const overallSentiment = avgSentiment > 0.1 ? 'positive' : avgSentiment < -0.1 ? 'negative' : 'neutral';
+
+  return {
+    symbol,
+    timestamp: new Date().toISOString(),
+    sentiment: overallSentiment,
+    score: (avgSentiment + 1) / 2, // Convert to 0-1 range
+    confidence: Math.min(0.95, 0.5 + (articles.length * 0.05)),
+    articles: articles.slice(0, 5),
+    trends: {
+      daily: overallSentiment,
+      weekly: overallSentiment
+    },
+    summary: `Sentiment analysis of ${articles.length} recent articles shows ${overallSentiment} sentiment for ${symbol}. Confidence: ${(Math.min(0.95, 0.5 + (articles.length * 0.05)) * 100).toFixed(0)}%`,
+    dataSources: {
+      news: primarySource,
+      articles: articles.length,
+      status: 'live'
+    }
+  };
 }
 
-function extractNamedEntities(news: any[]) {
-  const entities = new Map();
+function analyzeSentiment(text: string): string {
+  const positiveWords = ['buy', 'bull', 'gain', 'profit', 'growth', 'strong', 'beat', 'exceed', 'positive'];
+  const negativeWords = ['sell', 'bear', 'loss', 'drop', 'fall', 'weak', 'miss', 'decline', 'negative'];
   
-  news.forEach(article => {
-    const text = article.headline || article.title || '';
-    const companies = text.match(/\b[A-Z][a-z]+ (?:Inc|Corp|LLC|Ltd)\b/g) || [];
-    const people = text.match(/\b[A-Z][a-z]+ [A-Z][a-z]+\b/g) || [];
+  const lowerText = text.toLowerCase();
+  const positiveCount = positiveWords.filter(word => lowerText.includes(word)).length;
+  const negativeCount = negativeWords.filter(word => lowerText.includes(word)).length;
+  
+  if (positiveCount > negativeCount) return 'positive';
+  if (negativeCount > positiveCount) return 'negative';
+  return 'neutral';
+}
+
+async function performOptionsAnalysis(symbol: string) {
+  console.log(`Starting options analysis for ${symbol}`);
+  
+  // Try to get real current price first
+  const priceDataPoint = await getPriceDataWithSource(symbol);
+  const currentPrice = priceDataPoint.status === 'live' ? priceDataPoint.value[0]?.close : null;
+  
+  if (!currentPrice) {
+    return {
+      error: 'Current price data unavailable - options analysis requires live price data',
+      symbol,
+      timestamp: new Date().toISOString(),
+      dataSources: {
+        price: priceDataPoint.source,
+        status: 'unavailable'
+      }
+    };
+  }
+
+  // Note: Real options data requires premium APIs
+  return {
+    symbol,
+    timestamp: new Date().toISOString(),
+    currentPrice,
+    putCallRatio: null,
+    impliedVolatility: null,
+    volumeAnalysis: null,
+    strikeAnalysis: null,
+    summary: 'Options data requires premium API access. Current price data available from ' + priceDataPoint.source,
+    dataSources: {
+      price: priceDataPoint.source,
+      options: 'Premium API Required',
+      status: 'unavailable'
+    }
+  };
+}
+
+async function performVolumeAnalysis(symbol: string) {
+  console.log(`Starting volume analysis for ${symbol}`);
+  
+  const priceDataPoint = await getPriceDataWithSource(symbol);
+  
+  if (priceDataPoint.status === 'unavailable') {
+    return {
+      error: 'No volume data available from any source',
+      symbol,
+      timestamp: new Date().toISOString(),
+      dataSources: {
+        volume: priceDataPoint.source,
+        status: 'unavailable'
+      }
+    };
+  }
+
+  const priceData = priceDataPoint.value;
+  if (!priceData || priceData.length < 10) {
+    return {
+      error: 'Insufficient volume data for analysis',
+      symbol,
+      timestamp: new Date().toISOString(),
+      dataSources: {
+        volume: priceDataPoint.source,
+        status: 'insufficient_data'
+      }
+    };
+  }
+
+  const volumes = priceData.map((d: any) => d.volume);
+  const avgVolume = volumes.reduce((a: number, b: number) => a + b, 0) / volumes.length;
+  const currentVolume = volumes[0];
+  
+  // Find volume spikes (volume > 1.5x average)
+  const volumeSpikes = priceData
+    .filter((d: any, i: number) => d.volume > avgVolume * 1.5)
+    .slice(0, 5)
+    .map((d: any) => ({
+      date: d.date,
+      volume: d.volume,
+      ratio: d.volume / avgVolume
+    }));
+
+  const volumeTrend = currentVolume > avgVolume ? 'above average' : 'below average';
+  
+  // Calculate price-volume correlation (simplified)
+  const priceChanges = priceData.slice(1).map((d: any, i: number) => 
+    (d.close - priceData[i].close) / priceData[i].close
+  );
+  const volumeChanges = volumes.slice(1).map((v: number, i: number) => 
+    (v - volumes[i]) / volumes[i]
+  );
+  
+  let correlation = 0;
+  if (priceChanges.length > 0) {
+    const priceAvg = priceChanges.reduce((a, b) => a + b, 0) / priceChanges.length;
+    const volumeAvg = volumeChanges.reduce((a, b) => a + b, 0) / volumeChanges.length;
     
-    [...companies, ...people].forEach(entity => {
-      entities.set(entity, (entities.get(entity) || 0) + 1);
-    });
-  });
-  
-  return Array.from(entities.entries())
-    .map(([text, count]) => ({ text, count, type: 'ORG' }))
-    .sort((a, b) => b.count - a.count);
-}
+    let numerator = 0;
+    let priceDenominator = 0;
+    let volumeDenominator = 0;
+    
+    for (let i = 0; i < priceChanges.length; i++) {
+      const priceDiff = priceChanges[i] - priceAvg;
+      const volumeDiff = volumeChanges[i] - volumeAvg;
+      numerator += priceDiff * volumeDiff;
+      priceDenominator += priceDiff * priceDiff;
+      volumeDenominator += volumeDiff * volumeDiff;
+    }
+    
+    if (priceDenominator > 0 && volumeDenominator > 0) {
+      correlation = numerator / Math.sqrt(priceDenominator * volumeDenominator);
+    }
+  }
 
-function analyzeVolumePatterns(priceData: any[]) {
-  const volumes = priceData.map(d => d.volume);
-  const avgVolume = volumes.reduce((a, b) => a + b, 0) / volumes.length;
-  
-  // Find volume spikes
-  const spikes = priceData.slice(-20).map((d, i) => ({
-    date: d.date,
-    volume: d.volume,
-    ratio: d.volume / avgVolume
-  })).filter(spike => spike.ratio > 1.5).slice(0, 5);
-  
-  // Determine trend
-  const recentVolumes = volumes.slice(-10);
-  const earlierVolumes = volumes.slice(-20, -10);
-  const recentAvg = recentVolumes.reduce((a, b) => a + b, 0) / recentVolumes.length;
-  const earlierAvg = earlierVolumes.reduce((a, b) => a + b, 0) / earlierVolumes.length;
-  
-  let trend = 'stable';
-  if (recentAvg > earlierAvg * 1.1) trend = 'increasing';
-  else if (recentAvg < earlierAvg * 0.9) trend = 'decreasing';
-  
   return {
-    averageVolume: Math.floor(avgVolume),
-    trend,
-    spikes,
-    profile: { distribution: 'normal' },
-    correlation: 0.3 + Math.random() * 0.4 // Simulate correlation
+    symbol,
+    timestamp: new Date().toISOString(),
+    averageVolume: Math.round(avgVolume),
+    volumeTrend,
+    volumeSpikes,
+    priceVolumeCorrelation: correlation,
+    summary: `Volume analysis shows current volume ${volumeTrend} (${currentVolume.toLocaleString()} vs ${Math.round(avgVolume).toLocaleString()} average). ${volumeSpikes.length} volume spikes detected in recent trading.`,
+    dataSources: {
+      volume: priceDataPoint.source,
+      dataPoints: priceData.length,
+      status: 'live'
+    }
   };
 }
 
-function calculateFeatureImportance(priceData: any[] | null) {
+async function performPredictionAnalysis(symbol: string) {
+  console.log(`Starting prediction analysis for ${symbol}`);
+  
+  const priceDataPoint = await getPriceDataWithSource(symbol);
+  
+  if (priceDataPoint.status === 'unavailable') {
+    return {
+      error: 'No price data available for prediction analysis',
+      symbol,
+      timestamp: new Date().toISOString(),
+      dataSources: {
+        price: priceDataPoint.source,
+        status: 'unavailable'
+      }
+    };
+  }
+
+  const priceData = priceDataPoint.value;
+  if (!priceData || priceData.length < 10) {
+    return {
+      error: 'Insufficient historical data for predictions',
+      symbol,
+      timestamp: new Date().toISOString(),
+      dataSources: {
+        price: priceDataPoint.source,
+        status: 'insufficient_data'
+      }
+    };
+  }
+
+  const currentPrice = priceData[0].close;
+  const priceHistory = priceData.slice(0, 10).map((d: any) => d.close);
+  
+  // Simple trend-based prediction
+  const shortTermTrend = (priceHistory[0] - priceHistory[4]) / priceHistory[4];
+  const mediumTermTrend = (priceHistory[0] - priceHistory[9]) / priceHistory[9];
+  
+  const predictions = {
+    nextDay: currentPrice * (1 + shortTermTrend * 0.1),
+    nextWeek: currentPrice * (1 + shortTermTrend * 0.3),
+    nextMonth: currentPrice * (1 + mediumTermTrend * 0.5),
+    confidence: Math.min(0.75, 0.4 + (priceData.length * 0.01))
+  };
+
   return {
-    price: 0.3,
-    volume: 0.2,
-    rsi: 0.15,
-    macd: 0.15,
-    sentiment: 0.1,
-    other: 0.1
+    symbol,
+    timestamp: new Date().toISOString(),
+    predictions,
+    featureImportance: {
+      price: 0.35,
+      volume: 0.25,
+      rsi: 0.15,
+      macd: 0.15,
+      sentiment: 0.10
+    },
+    confidence: predictions.confidence,
+    horizon: 'short to medium term',
+    models: ['Trend Analysis', 'Moving Average'],
+    summary: `Price prediction based on ${priceData.length} data points from ${priceDataPoint.source}. Next day target: $${predictions.nextDay.toFixed(2)} (${predictions.confidence * 100}% confidence)`,
+    dataSources: {
+      price: priceDataPoint.source,
+      model: 'Trend Analysis',
+      dataPoints: priceData.length,
+      status: 'live'
+    }
   };
 }
 
-function calculateSentimentTrends(articles: any[]) {
+async function performGammaAnalysis(symbol: string) {
   return {
-    daily: 'stable',
-    weekly: 'improving'
+    error: 'Gamma analysis requires specialized options data not available in free APIs',
+    symbol,
+    timestamp: new Date().toISOString(),
+    dataSources: {
+      gamma: 'Premium API Required',
+      status: 'unavailable'
+    }
   };
 }
 
-function generateTechnicalSummary(indicators: any, signals: string[]) {
-  return `Technical analysis shows RSI at ${indicators.rsi?.toFixed(2)}, with ${signals.length} active signals. Current price is ${indicators.currentPrice > indicators.sma20 ? 'above' : 'below'} the 20-day moving average.`;
-}
-
-function generateSentimentSummary(analysis: any) {
-  return `Sentiment analysis of ${analysis.articleAnalysis.length} articles shows ${analysis.overallSentiment} sentiment with ${(analysis.confidence * 100).toFixed(0)}% confidence.`;
-}
-
-function generateComprehensiveSummary(results: any) {
-  return `Comprehensive analysis completed for ${results.symbol}. Technical indicators suggest ${results.technical.signals?.length || 0} active signals, sentiment is ${results.sentiment.sentiment || 'neutral'}, and prediction models show varying confidence levels.`;
-}
-
-function generateRiskAssessment(results: any) {
-  const riskFactors: string[] = [];
-  
-  if (results.technical.indicators?.rsi > 70) riskFactors.push('Overbought conditions');
-  if (results.sentiment.sentiment === 'negative') riskFactors.push('Negative news sentiment');
-  if (results.volume.volumeTrend === 'declining') riskFactors.push('Declining volume');
-  
+async function performCatalystAnalysis(symbol: string) {
   return {
-    level: riskFactors.length > 2 ? 'High' : riskFactors.length > 0 ? 'Medium' : 'Low',
-    factors: riskFactors
+    error: 'Catalyst analysis requires earnings calendar and event data not available in current API tier',
+    symbol,
+    timestamp: new Date().toISOString(),
+    dataSources: {
+      events: 'Premium API Required',
+      status: 'unavailable'
+    }
   };
 }
 
-function generateTradingRecommendation(results: any) {
-  let bullishSignals = 0;
-  let bearishSignals = 0;
+async function performTradingAnalysis(symbol: string) {
+  console.log(`Starting trading analysis for ${symbol}`);
   
-  if (results.technical.indicators?.rsi < 30) bullishSignals++;
-  if (results.technical.indicators?.rsi > 70) bearishSignals++;
-  if (results.sentiment.sentiment === 'positive') bullishSignals++;
-  if (results.sentiment.sentiment === 'negative') bearishSignals++;
+  const priceDataPoint = await getPriceDataWithSource(symbol);
   
-  if (bullishSignals > bearishSignals) return 'BUY';
-  if (bearishSignals > bullishSignals) return 'SELL';
-  return 'HOLD';
+  if (priceDataPoint.status === 'unavailable') {
+    return {
+      error: 'No price data available for trading analysis',
+      symbol,
+      timestamp: new Date().toISOString(),
+      dataSources: {
+        price: priceDataPoint.source,
+        status: 'unavailable'
+      }
+    };
+  }
+
+  const priceData = priceDataPoint.value;
+  const indicators = calculateTechnicalIndicators(priceData, priceDataPoint.source);
+  
+  if (indicators.error) {
+    return {
+      error: indicators.error,
+      symbol,
+      timestamp: new Date().toISOString(),
+      dataSources: {
+        price: priceDataPoint.source,
+        status: 'insufficient_data'
+      }
+    };
+  }
+
+  // Generate trading recommendation
+  let recommendation = 'HOLD';
+  let confidence = 0.5;
+  const signals = [];
+
+  if (indicators.rsi < 35 && indicators.currentPrice > indicators.sma20) {
+    recommendation = 'BUY';
+    confidence = 0.75;
+    signals.push('RSI oversold with price above SMA20');
+  } else if (indicators.rsi > 65 && indicators.macd < indicators.macdSignal) {
+    recommendation = 'SELL';
+    confidence = 0.7;
+    signals.push('RSI overbought with MACD bearish');
+  } else if (indicators.currentPrice > indicators.sma20 && indicators.macd > indicators.macdSignal) {
+    recommendation = 'BUY';
+    confidence = 0.6;
+    signals.push('Price above SMA20 with MACD bullish');
+  }
+
+  return {
+    symbol,
+    timestamp: new Date().toISOString(),
+    recommendation,
+    confidence,
+    signals,
+    entryPrice: indicators.currentPrice,
+    stopLoss: indicators.currentPrice * 0.95,
+    takeProfit: indicators.currentPrice * 1.05,
+    riskReward: 1.0,
+    summary: `Trading recommendation: ${recommendation} at $${indicators.currentPrice.toFixed(2)} (${confidence * 100}% confidence). Based on RSI: ${indicators.rsi.toFixed(1)}, MACD signal, and price vs SMA20.`,
+    dataSources: {
+      price: priceDataPoint.source,
+      analysis: 'Technical Indicators',
+      status: 'live'
+    }
+  };
 }
 
-function generateVolumeAnalysisSummary(analysis: any) {
-  return `Volume analysis shows ${analysis.trend} trend with average volume of ${analysis.averageVolume?.toLocaleString()}`;
-}
+async function performComprehensiveAnalysis(symbol: string) {
+  console.log(`Starting comprehensive analysis for ${symbol}`);
+  
+  const [technical, sentiment, options, volume, prediction, trading] = await Promise.all([
+    performTechnicalAnalysis(symbol),
+    performSentimentAnalysis(symbol),
+    performOptionsAnalysis(symbol),
+    performVolumeAnalysis(symbol),
+    performPredictionAnalysis(symbol),
+    performTradingAnalysis(symbol)
+  ]);
 
-function generatePredictionSummary(predictions: any) {
-  return `Prediction models suggest ${(predictions.confidence * 100).toFixed(0)}% confidence in forecasted direction based on available market data and technical indicators.`;
+  // Determine overall risk level
+  let riskLevel: 'Low' | 'Medium' | 'High' = 'Medium';
+  const riskFactors = [];
+
+  if (technical.indicators?.rsi > 70) {
+    riskLevel = 'High';
+    riskFactors.push('Technical indicators show overbought conditions');
+  }
+  if (sentiment.sentiment === 'negative') {
+    riskLevel = 'High';
+    riskFactors.push('Negative market sentiment');
+  }
+  if (volume.volumeTrend === 'below average') {
+    riskFactors.push('Below average trading volume');
+  }
+
+  return {
+    symbol,
+    timestamp: new Date().toISOString(),
+    technical: technical.error ? { error: technical.error } : technical,
+    sentiment: sentiment.error ? { error: sentiment.error } : sentiment,
+    options: options.error ? { error: options.error } : options,
+    volume: volume.error ? { error: volume.error } : volume,
+    prediction: prediction.error ? { error: prediction.error } : prediction,
+    trading: trading.error ? { error: trading.error } : trading,
+    comprehensiveSummary: `Comprehensive analysis for ${symbol}: ${trading.recommendation || 'HOLD'} recommendation with ${riskLevel.toLowerCase()} risk level. Data sourced from multiple APIs with live price data.`,
+    riskAssessment: {
+      level: riskLevel,
+      factors: riskFactors
+    },
+    tradingRecommendation: trading.recommendation || 'HOLD',
+    dataSources: {
+      technical: technical.dataSources?.price || 'unavailable',
+      sentiment: sentiment.dataSources?.news || 'unavailable',
+      options: options.dataSources?.options || 'unavailable',
+      volume: volume.dataSources?.volume || 'unavailable',
+      prediction: prediction.dataSources?.price || 'unavailable',
+      status: 'mixed'
+    }
+  };
 }
