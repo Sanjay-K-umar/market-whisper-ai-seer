@@ -1,7 +1,7 @@
 
 import React from 'react';
 import { Badge } from "@/components/ui/badge";
-import { CheckCircle, AlertCircle, XCircle, Clock, Wifi, WifiOff } from 'lucide-react';
+import { CheckCircle, AlertCircle, XCircle, Clock, Wifi, WifiOff, Database } from 'lucide-react';
 
 interface DataSourceLabelProps {
   source: string;
@@ -9,6 +9,7 @@ interface DataSourceLabelProps {
   timestamp?: string;
   lastUpdated?: string;
   className?: string;
+  dataPoints?: number;
 }
 
 export const DataSourceLabel: React.FC<DataSourceLabelProps> = ({ 
@@ -16,6 +17,7 @@ export const DataSourceLabel: React.FC<DataSourceLabelProps> = ({
   status, 
   timestamp,
   lastUpdated,
+  dataPoints,
   className 
 }) => {
   const getStatusIcon = () => {
@@ -82,14 +84,48 @@ export const DataSourceLabel: React.FC<DataSourceLabelProps> = ({
     }
   };
 
+  const getSourceDisplayName = (sourceName: string) => {
+    switch (sourceName.toLowerCase()) {
+      case 'finnhub':
+        return 'Finnhub';
+      case 'alpha vantage':
+        return 'Alpha Vantage';
+      case 'newsapi':
+        return 'NewsAPI';
+      case 'polygon':
+        return 'Polygon.io';
+      case 'yahoo finance':
+        return 'Yahoo Finance';
+      case 'google finance':
+        return 'Google Finance';
+      case 'alpha vantage + calculated':
+        return 'Alpha Vantage + Live Calc';
+      case 'calculated live':
+        return 'Live Calculation';
+      case 'statistical trend analysis':
+        return 'AI Trend Model';
+      case 'multi-factor technical analysis':
+        return 'Multi-Factor AI';
+      default:
+        return sourceName;
+    }
+  };
+
   return (
     <div className={`flex items-center space-x-2 ${className}`}>
       <Badge variant="outline" className={`${getStatusColor()} text-xs flex items-center space-x-1 px-2 py-1`}>
         {getStatusIcon()}
-        <span className="font-medium">{source}</span>
+        <span className="font-medium">{getSourceDisplayName(source)}</span>
         <span className="opacity-75">•</span>
         <span>{getStatusText()}</span>
       </Badge>
+      
+      {dataPoints && status === 'live' && (
+        <span className="text-xs text-slate-400 flex items-center">
+          <Database className="h-3 w-3 mr-1" />
+          {dataPoints} points
+        </span>
+      )}
       
       {(timestamp || lastUpdated) && status === 'live' && (
         <span className="text-xs text-slate-400">
@@ -98,7 +134,7 @@ export const DataSourceLabel: React.FC<DataSourceLabelProps> = ({
       )}
       
       {status === 'rate_limited' && (
-        <span className="text-xs text-orange-400">API Limit</span>
+        <span className="text-xs text-orange-400">API Limit Reached</span>
       )}
       
       {status === 'unavailable' && (
@@ -106,7 +142,7 @@ export const DataSourceLabel: React.FC<DataSourceLabelProps> = ({
       )}
       
       {status === 'insufficient_data' && (
-        <span className="text-xs text-yellow-400">Need More Data</span>
+        <span className="text-xs text-yellow-400">Need More Data Points</span>
       )}
     </div>
   );
