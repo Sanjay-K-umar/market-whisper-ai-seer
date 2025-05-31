@@ -27,98 +27,117 @@ export const useStockAnalysis = (symbol: string | null) => {
       switch (analysisType) {
         case 'technical':
           response = await StockAnalysisService.getTechnicalAnalysis(symbol, forceRefresh);
-          if (response.success && response.data && !response.data.error) {
-            setTechnicalData(response.data);
-            toast({
-              title: "Technical Analysis Updated",
-              description: `Fetched real technical data for ${symbol}`,
-            });
+          if (response.success && response.data) {
+            if (response.data.error) {
+              console.warn('Technical analysis warning:', response.data.error);
+              setTechnicalData(response.data);
+            } else {
+              setTechnicalData(response.data);
+              toast({
+                title: "Technical Analysis Updated",
+                description: `Fetched live technical data for ${symbol}`,
+              });
+            }
           } else {
-            throw new Error(response.data?.error || response.error || 'Technical analysis failed');
+            throw new Error(response.error || 'Technical analysis failed');
           }
           break;
         case 'sentiment':
           response = await StockAnalysisService.getSentimentAnalysis(symbol, forceRefresh);
-          if (response.success && response.data && !response.data.error) {
-            setSentimentData(response.data);
-            toast({
-              title: "Sentiment Analysis Updated",
-              description: `Analyzed news sentiment for ${symbol}`,
-            });
+          if (response.success && response.data) {
+            if (response.data.error) {
+              console.warn('Sentiment analysis warning:', response.data.error);
+              setSentimentData(response.data);
+            } else {
+              setSentimentData(response.data);
+              toast({
+                title: "Sentiment Analysis Updated",
+                description: `Analyzed news sentiment for ${symbol}`,
+              });
+            }
           } else {
-            throw new Error(response.data?.error || response.error || 'Sentiment analysis failed');
+            throw new Error(response.error || 'Sentiment analysis failed');
           }
           break;
         case 'options':
           response = await StockAnalysisService.getOptionsAnalysis(symbol, forceRefresh);
-          if (response.success && response.data && !response.data.error) {
+          if (response.success && response.data) {
             setOptionsData(response.data);
-            toast({
-              title: "Options Analysis Updated",
-              description: `Fetched options data for ${symbol}`,
-            });
+            if (!response.data.error) {
+              toast({
+                title: "Options Analysis Updated",
+                description: `Fetched options data for ${symbol}`,
+              });
+            }
           } else {
-            throw new Error(response.data?.error || response.error || 'Options analysis failed');
+            throw new Error(response.error || 'Options analysis failed');
           }
           break;
         case 'volume':
           response = await StockAnalysisService.getVolumeAnalysis(symbol, forceRefresh);
-          if (response.success && response.data && !response.data.error) {
-            setVolumeData(response.data);
-            toast({
-              title: "Volume Analysis Updated",
-              description: `Analyzed volume patterns for ${symbol}`,
-            });
+          if (response.success && response.data) {
+            if (response.data.error) {
+              console.warn('Volume analysis warning:', response.data.error);
+              setVolumeData(response.data);
+            } else {
+              setVolumeData(response.data);
+              toast({
+                title: "Volume Analysis Updated",
+                description: `Analyzed volume patterns for ${symbol}`,
+              });
+            }
           } else {
-            throw new Error(response.data?.error || response.error || 'Volume analysis failed');
+            throw new Error(response.error || 'Volume analysis failed');
           }
           break;
         case 'prediction':
           response = await StockAnalysisService.getPredictionAnalysis(symbol, forceRefresh);
-          if (response.success && response.data && !response.data.error) {
-            setPredictionData(response.data);
-            toast({
-              title: "AI Predictions Updated",
-              description: `Generated price predictions for ${symbol}`,
-            });
+          if (response.success && response.data) {
+            if (response.data.error) {
+              console.warn('Prediction analysis warning:', response.data.error);
+              setPredictionData(response.data);
+            } else {
+              setPredictionData(response.data);
+              toast({
+                title: "AI Predictions Updated",
+                description: `Generated price predictions for ${symbol}`,
+              });
+            }
           } else {
-            throw new Error(response.data?.error || response.error || 'Prediction analysis failed');
+            throw new Error(response.error || 'Prediction analysis failed');
           }
           break;
         case 'gamma':
           response = await StockAnalysisService.getGammaAnalysis(symbol, forceRefresh);
-          if (response.success && response.data && !response.data.error) {
+          if (response.success && response.data) {
             setGammaData(response.data);
-            toast({
-              title: "Gamma Analysis Updated",
-              description: `Analyzed gamma exposure for ${symbol}`,
-            });
           } else {
-            throw new Error(response.data?.error || response.error || 'Gamma analysis failed');
+            throw new Error(response.error || 'Gamma analysis failed');
           }
           break;
         case 'catalyst':
           response = await StockAnalysisService.getCatalystAnalysis(symbol, forceRefresh);
-          if (response.success && response.data && !response.data.error) {
+          if (response.success && response.data) {
             setCatalystData(response.data);
-            toast({
-              title: "Catalyst Analysis Updated",
-              description: `Found upcoming events for ${symbol}`,
-            });
           } else {
-            throw new Error(response.data?.error || response.error || 'Catalyst analysis failed');
+            throw new Error(response.error || 'Catalyst analysis failed');
           }
           break;
         case 'trading':
           response = await StockAnalysisService.getTradingRecommendations(symbol, forceRefresh);
-          if (response.success && response.data && !response.data.error) {
-            setTradingData(response.data);
-            toast({
-              title: "Trading Recommendations Updated",
-              description: `Generated trading strategies for ${symbol}`,
-            });
+          if (response.success && response.data) {
+            if (response.data.error) {
+              console.warn('Trading analysis warning:', response.data.error);
+              setTradingData(response.data);
+            } else {
+              setTradingData(response.data);
+              toast({
+                title: "Trading Recommendations Updated",
+                description: `Generated trading strategies for ${symbol}`,
+              });
+            }
           } else {
-            throw new Error(response.data?.error || response.error || 'Trading recommendations failed');
+            throw new Error(response.error || 'Trading recommendations failed');
           }
           break;
         default:
@@ -150,53 +169,37 @@ export const useStockAnalysis = (symbol: string | null) => {
       if (response.success && response.data) {
         const data = response.data;
         
-        // Handle each analysis type, checking for errors
-        if (data.technical && !data.technical.error) {
+        // Handle each analysis type, including errors
+        if (data.technical) {
           setTechnicalData(data.technical);
-        } else {
-          console.warn('Technical analysis failed:', data.technical?.error);
         }
         
-        if (data.sentiment && !data.sentiment.error) {
+        if (data.sentiment) {
           setSentimentData(data.sentiment);
-        } else {
-          console.warn('Sentiment analysis failed:', data.sentiment?.error);
         }
         
-        if (data.options && !data.options.error) {
+        if (data.options) {
           setOptionsData(data.options);
-        } else {
-          console.warn('Options analysis failed:', data.options?.error);
         }
         
-        if (data.volume && !data.volume.error) {
+        if (data.volume) {
           setVolumeData(data.volume);
-        } else {
-          console.warn('Volume analysis failed:', data.volume?.error);
         }
         
-        if (data.prediction && !data.prediction.error) {
+        if (data.prediction) {
           setPredictionData(data.prediction);
-        } else {
-          console.warn('Prediction analysis failed:', data.prediction?.error);
         }
 
-        if (data.gamma && !data.gamma.error) {
+        if (data.gamma) {
           setGammaData(data.gamma);
-        } else {
-          console.warn('Gamma analysis failed:', data.gamma?.error);
         }
 
-        if (data.catalyst && !data.catalyst.error) {
+        if (data.catalyst) {
           setCatalystData(data.catalyst);
-        } else {
-          console.warn('Catalyst analysis failed:', data.catalyst?.error);
         }
 
-        if (data.trading && !data.trading.error) {
+        if (data.trading) {
           setTradingData(data.trading);
-        } else {
-          console.warn('Trading recommendations failed:', data.trading?.error);
         }
         
         toast({

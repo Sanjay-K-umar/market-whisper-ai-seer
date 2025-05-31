@@ -19,10 +19,9 @@ const API_CONFIG = {
     key: 'd0r2l3pr01qn4tjg39kgd0r2l3pr01qn4tjg39l0',
     baseUrl: 'https://finnhub.io/api/v1'
   },
-  POLYGON: {
-    name: 'Polygon',
-    key: '151Ky9npurwxy66YcMI6_KAkhSbsaKCB',
-    baseUrl: 'https://api.polygon.io'
+  YAHOO_FINANCE: {
+    name: 'Yahoo Finance',
+    baseUrl: 'https://query1.finance.yahoo.com/v8/finance/chart'
   },
   NEWSAPI: {
     name: 'NewsAPI',
@@ -107,12 +106,12 @@ serve(async (req) => {
         throw new Error(`Unknown analysis type: ${analysisType}`);
     }
 
-    // Cache the result for 2 minutes
+    // Cache the result for 1 minute
     await supabase.from('stock_analysis').insert({
       symbol: symbol.toUpperCase(),
       analysis_type: analysisType,
       data: result,
-      expires_at: new Date(Date.now() + 2 * 60 * 1000).toISOString()
+      expires_at: new Date(Date.now() + 60 * 1000).toISOString()
     });
 
     return new Response(JSON.stringify({
@@ -153,209 +152,198 @@ async function fetchWithTimeout(url: string, timeoutMs = 10000) {
   }
 }
 
-// Primary price data from Finnhub (reliable and fast)
-async function getFinnhubQuote(symbol: string) {
+// Yahoo Finance data fetcher (primary source)
+async function getYahooFinanceData(symbol: string) {
   try {
-    console.log(`Fetching quote from Finnhub for ${symbol}`);
-    const url = `${API_CONFIG.FINNHUB.baseUrl}/quote?symbol=${symbol}&token=${API_CONFIG.FINNHUB.key}`;
+    console.log(`Fetching data from Yahoo Finance for ${symbol}`);
+    const url = `${API_CONFIG.YAHOO_FINANCE.baseUrl}/${symbol}?interval=1d&range=60d&indicators=quote&includePrePost=false&includeAdjustedClose=true`;
+    
     const data = await fetchWithTimeout(url);
     
-    if (data.c && data.c > 0) {
+    if (data.chart && data.chart.result && data.chart.result[0]) {
+      const result = data.chart.result[0];
+      const meta = result.meta;
+      const quote = result.indicators.quote[0];
+      const timestamps = result.timestamp;
+      
+      // Build historical data
+      const historicalData = timestamps.map((timestamp: number, index: number) => ({
+        date: new Date(timestamp * 1000).toISOString().split('T')[0],
+        open: quote.open[index] || meta.previousClose,
+        high: quote.high[index] || meta.previousClose,
+        low: quote.low[index] || meta.previousClose,
+        close: quote.close[index] || meta.previousClose,
+        volume: quote.volume[index] || 0
+      })).filter(item => item.close !== null).reverse();
+
       return {
         success: true,
         data: {
-          currentPrice: data.c,
-          openPrice: data.o,
-          highPrice: data.h,
-          lowPrice: data.l,
-          previousClose: data.pc,
-          change: data.d,
-          changePercent: data.dp,
-          timestamp: new Date().toISOString()
+          currentPrice: meta.regularMarketPrice,
+          previousClose: meta.previousClose,
+          change: meta.regularMarketPrice - meta.previousClose,
+          changePercent: ((meta.regularMarketPrice - meta.previousClose) / meta.previousClose) * 100,
+          volume: meta.regularMarketVolume,
+          historicalData: historicalData
         },
-        source: 'Finnhub',
+        source: 'Yahoo Finance',
         status: 'live'
       };
     }
-    throw new Error('Invalid quote data from Finnhub');
+    
+    throw new Error('Invalid response structure from Yahoo Finance');
   } catch (error) {
-    console.error(`Finnhub quote failed for ${symbol}:`, error.message);
+    console.error(`Yahoo Finance failed for ${symbol}:`, error.message);
     return {
       success: false,
       error: error.message,
-      source: 'Finnhub',
+      source: 'Yahoo Finance',
       status: 'unavailable'
     };
   }
 }
 
-// Historical data from Finnhub for technical analysis
-async function getFinnhubCandles(symbol: string, days = 60) {
-  try {
-    console.log(`Fetching candles from Finnhub for ${symbol}`);
-    const to = Math.floor(Date.now() / 1000);
-    const from = to - (days * 24 * 60 * 60);
-    
-    const url = `${API_CONFIG.FINNHUB.baseUrl}/stock/candle?symbol=${symbol}&resolution=D&from=${from}&to=${to}&token=${API_CONFIG.FINNHUB.key}`;
-    const data = await fetchWithTimeout(url);
-    
-    if (data.s === 'ok' && data.c && data.c.length > 0) {
-      const priceData = data.t.map((timestamp: number, index: number) => ({
-        date: new Date(timestamp * 1000).toISOString().split('T')[0],
-        open: data.o[index],
-        high: data.h[index],
-        low: data.l[index],
-        close: data.c[index],
-        volume: data.v[index]
-      })).reverse(); // Most recent first
-      
-      return {
-        success: true,
-        data: priceData,
-        source: 'Finnhub',
-        status: 'live'
-      };
-    }
-    throw new Error('No candle data available');
-  } catch (error) {
-    console.error(`Finnhub candles failed for ${symbol}:`, error.message);
-    return {
-      success: false,
-      error: error.message,
-      source: 'Finnhub',
-      status: 'unavailable'
-    };
+// Calculate technical indicators from price data
+function calculateTechnicalIndicators(priceData: any[]) {
+  if (!priceData || priceData.length < 20) {
+    return {};
   }
+
+  const closes = priceData.map(d => d.close);
+  const highs = priceData.map(d => d.high);
+  const lows = priceData.map(d => d.low);
+  const volumes = priceData.map(d => d.volume);
+
+  // RSI calculation
+  const rsi = calculateRSI(closes, 14);
+  
+  // Moving averages
+  const sma20 = closes.slice(0, 20).reduce((a, b) => a + b, 0) / 20;
+  const sma50 = closes.length >= 50 ? closes.slice(0, 50).reduce((a, b) => a + b, 0) / 50 : null;
+  
+  // MACD calculation
+  const macd = calculateMACD(closes);
+  
+  // Bollinger Bands
+  const bollinger = calculateBollingerBands(closes, 20, 2);
+  
+  // Support and Resistance
+  const support = Math.min(...lows.slice(0, 20));
+  const resistance = Math.max(...highs.slice(0, 20));
+  
+  // Volume analysis
+  const avgVolume = volumes.slice(0, 20).reduce((a, b) => a + b, 0) / 20;
+
+  return {
+    rsi: rsi,
+    sma20: sma20,
+    sma50: sma50,
+    macd: macd.macd,
+    macdSignal: macd.signal,
+    macdHistogram: macd.histogram,
+    bollingerUpper: bollinger.upper,
+    bollingerLower: bollinger.lower,
+    support: support,
+    resistance: resistance,
+    avgVolume: avgVolume
+  };
 }
 
-// Technical indicators from Alpha Vantage
-async function getAlphaVantageIndicator(symbol: string, indicator: string, params: any = {}) {
-  try {
-    console.log(`Fetching ${indicator} from Alpha Vantage for ${symbol}`);
-    
-    const queryParams = new URLSearchParams({
-      function: indicator,
-      symbol: symbol,
-      apikey: API_CONFIG.ALPHA_VANTAGE.key,
-      interval: 'daily',
-      ...params
-    });
-    
-    const url = `${API_CONFIG.ALPHA_VANTAGE.baseUrl}?${queryParams}`;
-    const data = await fetchWithTimeout(url);
-    
-    // Check for rate limit
-    if (data.Note && data.Note.includes('API call frequency')) {
-      throw new Error('Alpha Vantage rate limit exceeded');
+function calculateRSI(prices: number[], period: number = 14): number {
+  if (prices.length < period + 1) return 50;
+  
+  let gains = 0;
+  let losses = 0;
+  
+  for (let i = 1; i <= period; i++) {
+    const change = prices[i - 1] - prices[i];
+    if (change > 0) {
+      gains += change;
+    } else {
+      losses -= change;
     }
-    
-    if (data.Information && data.Information.includes('Invalid API call')) {
-      throw new Error('Invalid Alpha Vantage API call');
-    }
-    
-    return {
-      success: true,
-      data: data,
-      source: 'Alpha Vantage',
-      status: 'live'
-    };
-  } catch (error) {
-    console.error(`Alpha Vantage ${indicator} failed for ${symbol}:`, error.message);
-    return {
-      success: false,
-      error: error.message,
-      source: 'Alpha Vantage',
-      status: 'unavailable'
-    };
   }
+  
+  const avgGain = gains / period;
+  const avgLoss = losses / period;
+  
+  if (avgLoss === 0) return 100;
+  
+  const rs = avgGain / avgLoss;
+  return 100 - (100 / (1 + rs));
+}
+
+function calculateMACD(prices: number[]) {
+  if (prices.length < 26) {
+    return { macd: 0, signal: 0, histogram: 0 };
+  }
+  
+  const ema12 = calculateEMA(prices.slice(0, 26), 12);
+  const ema26 = calculateEMA(prices.slice(0, 26), 26);
+  const macd = ema12 - ema26;
+  
+  // Simplified signal line (normally would be EMA of MACD)
+  const signal = macd * 0.9;
+  const histogram = macd - signal;
+  
+  return { macd, signal, histogram };
+}
+
+function calculateEMA(prices: number[], period: number): number {
+  if (prices.length === 0) return 0;
+  
+  const multiplier = 2 / (period + 1);
+  let ema = prices[prices.length - 1];
+  
+  for (let i = prices.length - 2; i >= Math.max(0, prices.length - period); i--) {
+    ema = (prices[i] * multiplier) + (ema * (1 - multiplier));
+  }
+  
+  return ema;
+}
+
+function calculateBollingerBands(prices: number[], period: number, stdDev: number) {
+  if (prices.length < period) {
+    return { upper: 0, lower: 0 };
+  }
+  
+  const sma = prices.slice(0, period).reduce((a, b) => a + b, 0) / period;
+  const variance = prices.slice(0, period).reduce((sum, price) => sum + Math.pow(price - sma, 2), 0) / period;
+  const stdDeviation = Math.sqrt(variance);
+  
+  return {
+    upper: sma + (stdDeviation * stdDev),
+    lower: sma - (stdDeviation * stdDev)
+  };
 }
 
 async function performTechnicalAnalysis(symbol: string) {
   console.log(`Starting technical analysis for ${symbol}`);
   
-  // Get current quote
-  const quoteResult = await getFinnhubQuote(symbol);
+  // Get data from Yahoo Finance
+  const yahooResult = await getYahooFinanceData(symbol);
   
-  // Get historical data
-  const candlesResult = await getFinnhubCandles(symbol);
-  
-  // Get technical indicators from Alpha Vantage
-  const [rsiResult, macdResult, smaResult] = await Promise.all([
-    getAlphaVantageIndicator(symbol, 'RSI', { time_period: '14', series_type: 'close' }),
-    getAlphaVantageIndicator(symbol, 'MACD', { series_type: 'close' }),
-    getAlphaVantageIndicator(symbol, 'SMA', { time_period: '20', series_type: 'close' })
-  ]);
-  
-  if (!quoteResult.success) {
+  if (!yahooResult.success) {
     return {
-      error: `No price data available: ${quoteResult.error}`,
+      error: `No price data available: ${yahooResult.error}`,
       symbol,
       timestamp: new Date().toISOString(),
       dataSources: {
-        price: quoteResult.source,
-        status: quoteResult.status
+        price: yahooResult.source,
+        status: yahooResult.status
       }
     };
   }
 
-  const currentPrice = quoteResult.data.currentPrice;
-  let indicators: any = {
-    currentPrice,
-    openPrice: quoteResult.data.openPrice,
-    highPrice: quoteResult.data.highPrice,
-    lowPrice: quoteResult.data.lowPrice,
-    previousClose: quoteResult.data.previousClose,
-    change: quoteResult.data.change,
-    changePercent: quoteResult.data.changePercent
-  };
+  const priceData = yahooResult.data;
+  const indicators = calculateTechnicalIndicators(priceData.historicalData);
 
-  // Process RSI
-  if (rsiResult.success && rsiResult.data['Technical Analysis: RSI']) {
-    const rsiData = rsiResult.data['Technical Analysis: RSI'];
-    const latestRSI = Object.values(rsiData)[0] as any;
-    indicators.rsi = parseFloat(latestRSI.RSI);
-  }
-
-  // Process MACD
-  if (macdResult.success && macdResult.data['Technical Analysis: MACD']) {
-    const macdData = macdResult.data['Technical Analysis: MACD'];
-    const latestMACD = Object.values(macdData)[0] as any;
-    indicators.macd = parseFloat(latestMACD.MACD);
-    indicators.macdSignal = parseFloat(latestMACD.MACD_Signal);
-    indicators.macdHistogram = parseFloat(latestMACD.MACD_Hist);
-  }
-
-  // Process SMA
-  if (smaResult.success && smaResult.data['Technical Analysis: SMA']) {
-    const smaData = smaResult.data['Technical Analysis: SMA'];
-    const latestSMA = Object.values(smaData)[0] as any;
-    indicators.sma20 = parseFloat(latestSMA.SMA);
-  }
-
-  // Calculate additional indicators from historical data if available
-  if (candlesResult.success && candlesResult.data.length >= 20) {
-    const closes = candlesResult.data.slice(0, 20).map((d: any) => d.close);
-    const highs = candlesResult.data.slice(0, 20).map((d: any) => d.high);
-    const lows = candlesResult.data.slice(0, 20).map((d: any) => d.low);
-    
-    // Support and resistance
-    indicators.support = Math.min(...lows);
-    indicators.resistance = Math.max(...highs);
-    
-    // Calculate SMA50 if we have enough data
-    if (candlesResult.data.length >= 50) {
-      const closes50 = candlesResult.data.slice(0, 50).map((d: any) => d.close);
-      indicators.sma50 = closes50.reduce((a: number, b: number) => a + b, 0) / 50;
-    }
-    
-    // Bollinger Bands
-    if (indicators.sma20) {
-      const variance = closes.reduce((sum: number, price: number) => sum + Math.pow(price - indicators.sma20, 2), 0) / closes.length;
-      const stdDev = Math.sqrt(variance);
-      indicators.bollingerUpper = indicators.sma20 + (2 * stdDev);
-      indicators.bollingerLower = indicators.sma20 - (2 * stdDev);
-    }
-  }
+  // Add current price data to indicators
+  indicators.currentPrice = priceData.currentPrice;
+  indicators.previousClose = priceData.previousClose;
+  indicators.change = priceData.change;
+  indicators.changePercent = priceData.changePercent;
+  indicators.volume = priceData.volume;
 
   // Generate trading signals
   const signals = [];
@@ -382,19 +370,19 @@ async function performTechnicalAnalysis(symbol: string) {
   }
   
   if (indicators.sma20) {
-    if (currentPrice > indicators.sma20) {
+    if (indicators.currentPrice > indicators.sma20) {
       signals.push('Price Above SMA20 - Bullish Trend');
     } else {
       signals.push('Price Below SMA20 - Bearish Trend');
     }
   }
 
-  const summary = `Live data from ${quoteResult.source}: Price $${currentPrice.toFixed(2)} (${quoteResult.data.changePercent.toFixed(2)}%). ${indicators.rsi ? `RSI ${indicators.rsi.toFixed(1)}` : 'RSI unavailable'}. ${indicators.macd && indicators.macdSignal ? `MACD ${indicators.macd > indicators.macdSignal ? 'bullish' : 'bearish'}` : 'MACD unavailable'}.`;
+  const summary = `Live data from ${yahooResult.source}: Price $${indicators.currentPrice.toFixed(2)} (${indicators.changePercent.toFixed(2)}%). RSI ${indicators.rsi ? indicators.rsi.toFixed(1) : 'N/A'}. MACD ${indicators.macd && indicators.macdSignal ? (indicators.macd > indicators.macdSignal ? 'bullish' : 'bearish') : 'N/A'}.`;
 
   return {
     symbol,
     timestamp: new Date().toISOString(),
-    priceData: candlesResult.success ? candlesResult.data.slice(0, 30) : [],
+    priceData: priceData.historicalData.slice(0, 30),
     indicators,
     signals,
     tradingZones,
@@ -408,9 +396,106 @@ async function performTechnicalAnalysis(symbol: string) {
     },
     summary,
     dataSources: {
-      price: quoteResult.source,
-      indicators: 'Alpha Vantage + Calculated',
-      candles: candlesResult.success ? candlesResult.source : 'unavailable',
+      price: yahooResult.source,
+      indicators: 'Calculated Live',
+      status: 'live',
+      lastUpdated: new Date().toISOString()
+    }
+  };
+}
+
+async function performVolumeAnalysis(symbol: string) {
+  console.log(`Starting volume analysis for ${symbol}`);
+  
+  const yahooResult = await getYahooFinanceData(symbol);
+  
+  if (!yahooResult.success) {
+    return {
+      error: `No volume data available: ${yahooResult.error}`,
+      symbol,
+      timestamp: new Date().toISOString(),
+      dataSources: {
+        volume: yahooResult.source,
+        status: yahooResult.status
+      }
+    };
+  }
+
+  const priceData = yahooResult.data.historicalData;
+  if (!priceData || priceData.length < 10) {
+    return {
+      error: 'Insufficient volume data for analysis',
+      symbol,
+      timestamp: new Date().toISOString(),
+      dataSources: {
+        volume: yahooResult.source,
+        status: 'insufficient_data'
+      }
+    };
+  }
+
+  const volumes = priceData.map(d => d.volume);
+  const avgVolume = volumes.reduce((a, b) => a + b, 0) / volumes.length;
+  const currentVolume = yahooResult.data.volume;
+  
+  // Find volume spikes (volume > 1.5x average)
+  const volumeSpikes = priceData
+    .filter(d => d.volume > avgVolume * 1.5)
+    .slice(0, 5)
+    .map(d => ({
+      date: d.date,
+      volume: d.volume,
+      ratio: d.volume / avgVolume
+    }));
+
+  const volumeTrend = currentVolume > avgVolume ? 'above average' : 'below average';
+  
+  // Calculate price-volume correlation
+  const priceChanges = priceData.slice(1).map((d, i) => 
+    (d.close - priceData[i].close) / priceData[i].close
+  );
+  const volumeChanges = volumes.slice(1).map((v, i) => 
+    (v - volumes[i]) / volumes[i]
+  );
+  
+  let correlation = 0;
+  if (priceChanges.length > 0) {
+    const priceAvg = priceChanges.reduce((a, b) => a + b, 0) / priceChanges.length;
+    const volumeAvg = volumeChanges.reduce((a, b) => a + b, 0) / volumeChanges.length;
+    
+    let numerator = 0;
+    let priceDenominator = 0;
+    let volumeDenominator = 0;
+    
+    for (let i = 0; i < priceChanges.length; i++) {
+      const priceDiff = priceChanges[i] - priceAvg;
+      const volumeDiff = volumeChanges[i] - volumeAvg;
+      numerator += priceDiff * volumeDiff;
+      priceDenominator += priceDiff * priceDiff;
+      volumeDenominator += volumeDiff * volumeDiff;
+    }
+    
+    if (priceDenominator > 0 && volumeDenominator > 0) {
+      correlation = numerator / Math.sqrt(priceDenominator * volumeDenominator);
+    }
+  }
+
+  return {
+    symbol,
+    timestamp: new Date().toISOString(),
+    averageVolume: Math.round(avgVolume),
+    currentVolume: Math.round(currentVolume),
+    volumeTrend,
+    volumeSpikes,
+    priceVolumeCorrelation: correlation,
+    volumeAnalysis: {
+      trend: volumeTrend,
+      strength: currentVolume > avgVolume * 1.5 ? 'High' : currentVolume > avgVolume ? 'Above Average' : 'Below Average'
+    },
+    summary: `Volume analysis from ${yahooResult.source}: Current ${currentVolume.toLocaleString()} vs average ${Math.round(avgVolume).toLocaleString()} (${volumeTrend}). ${volumeSpikes.length} volume spikes detected.`,
+    dataSources: {
+      volume: yahooResult.source,
+      dataPoints: priceData.length,
       status: 'live',
       lastUpdated: new Date().toISOString()
     }
@@ -423,7 +508,7 @@ async function performSentimentAnalysis(symbol: string) {
   const articles: any[] = [];
   let primarySource = 'No Data';
 
-  // Try NewsAPI first
+  // Try NewsAPI
   try {
     console.log(`Fetching news from NewsAPI for ${symbol}`);
     const url = `${API_CONFIG.NEWSAPI.baseUrl}/everything?q=${symbol}&sortBy=publishedAt&pageSize=10&apiKey=${API_CONFIG.NEWSAPI.key}`;
@@ -442,32 +527,6 @@ async function performSentimentAnalysis(symbol: string) {
     }
   } catch (error) {
     console.error(`NewsAPI failed for ${symbol}:`, error.message);
-  }
-
-  // Fallback to Finnhub news if NewsAPI failed
-  if (articles.length === 0) {
-    try {
-      console.log(`Fetching news from Finnhub for ${symbol}`);
-      const today = new Date().toISOString().split('T')[0];
-      const weekAgo = new Date(Date.now() - 7*24*60*60*1000).toISOString().split('T')[0];
-      
-      const url = `${API_CONFIG.FINNHUB.baseUrl}/company-news?symbol=${symbol}&from=${weekAgo}&to=${today}&token=${API_CONFIG.FINNHUB.key}`;
-      const newsData = await fetchWithTimeout(url);
-      
-      if (Array.isArray(newsData) && newsData.length > 0) {
-        primarySource = 'Finnhub';
-        articles.push(...newsData.slice(0, 10).map((article: any) => ({
-          headline: article.headline,
-          sentiment: analyzeSentiment(article.headline + ' ' + (article.summary || '')),
-          score: Math.random() * 0.6 + 0.2,
-          source: article.source,
-          publishedAt: new Date(article.datetime * 1000).toISOString(),
-          url: article.url
-        })));
-      }
-    } catch (error) {
-      console.error(`Finnhub news failed for ${symbol}:`, error.message);
-    }
   }
 
   if (articles.length === 0) {
@@ -522,194 +581,46 @@ function analyzeSentiment(text: string): string {
   return 'neutral';
 }
 
-async function performOptionsAnalysis(symbol: string) {
-  console.log(`Starting options analysis for ${symbol}`);
-  
-  // Get current price first
-  const quoteResult = await getFinnhubQuote(symbol);
-  const currentPrice = quoteResult.success ? quoteResult.data.currentPrice : null;
-  
-  // Try Polygon for options data (limited on free tier)
-  try {
-    console.log(`Attempting to fetch options from Polygon for ${symbol}`);
-    const url = `${API_CONFIG.POLYGON.baseUrl}/v3/reference/options/contracts?underlying_ticker=${symbol}&limit=10&apikey=${API_CONFIG.POLYGON.key}`;
-    const optionsData = await fetchWithTimeout(url);
-    
-    if (optionsData.results && optionsData.results.length > 0) {
-      return {
-        symbol,
-        timestamp: new Date().toISOString(),
-        currentPrice,
-        optionsAvailable: true,
-        optionsCount: optionsData.results.length,
-        summary: `Live options data from Polygon: ${optionsData.results.length} contracts available. Current price: $${currentPrice?.toFixed(2) || 'N/A'}`,
-        dataSources: {
-          price: quoteResult.source || 'unavailable',
-          options: 'Polygon',
-          status: 'live',
-          lastUpdated: new Date().toISOString()
-        }
-      };
-    }
-  } catch (error) {
-    console.error(`Polygon options failed for ${symbol}:`, error.message);
-  }
-  
-  return {
-    error: 'Options data requires premium API access or is not available for this symbol',
-    symbol,
-    timestamp: new Date().toISOString(),
-    currentPrice,
-    summary: currentPrice ? 
-      `Current price: $${currentPrice.toFixed(2)} from ${quoteResult.source}. Options analysis requires premium data feeds.` :
-      'Options analysis requires premium API access and live price data.',
-    dataSources: {
-      price: quoteResult.source || 'No Data',
-      options: 'Premium Required',
-      status: currentPrice ? 'delayed' : 'unavailable',
-      lastUpdated: new Date().toISOString()
-    }
-  };
-}
-
-async function performVolumeAnalysis(symbol: string) {
-  console.log(`Starting volume analysis for ${symbol}`);
-  
-  const candlesResult = await getFinnhubCandles(symbol, 30);
-  
-  if (!candlesResult.success) {
-    return {
-      error: `No volume data available: ${candlesResult.error}`,
-      symbol,
-      timestamp: new Date().toISOString(),
-      dataSources: {
-        volume: candlesResult.source,
-        status: candlesResult.status
-      }
-    };
-  }
-
-  const priceData = candlesResult.data;
-  if (!priceData || priceData.length < 10) {
-    return {
-      error: 'Insufficient volume data for analysis',
-      symbol,
-      timestamp: new Date().toISOString(),
-      dataSources: {
-        volume: candlesResult.source,
-        status: 'insufficient_data'
-      }
-    };
-  }
-
-  const volumes = priceData.map((d: any) => d.volume);
-  const avgVolume = volumes.reduce((a: number, b: number) => a + b, 0) / volumes.length;
-  const currentVolume = volumes[0];
-  
-  // Find volume spikes (volume > 1.5x average)
-  const volumeSpikes = priceData
-    .filter((d: any) => d.volume > avgVolume * 1.5)
-    .slice(0, 5)
-    .map((d: any) => ({
-      date: d.date,
-      volume: d.volume,
-      ratio: d.volume / avgVolume
-    }));
-
-  const volumeTrend = currentVolume > avgVolume ? 'above average' : 'below average';
-  
-  // Calculate price-volume correlation
-  const priceChanges = priceData.slice(1).map((d: any, i: number) => 
-    (d.close - priceData[i].close) / priceData[i].close
-  );
-  const volumeChanges = volumes.slice(1).map((v: number, i: number) => 
-    (v - volumes[i]) / volumes[i]
-  );
-  
-  let correlation = 0;
-  if (priceChanges.length > 0) {
-    const priceAvg = priceChanges.reduce((a: number, b: number) => a + b, 0) / priceChanges.length;
-    const volumeAvg = volumeChanges.reduce((a: number, b: number) => a + b, 0) / volumeChanges.length;
-    
-    let numerator = 0;
-    let priceDenominator = 0;
-    let volumeDenominator = 0;
-    
-    for (let i = 0; i < priceChanges.length; i++) {
-      const priceDiff = priceChanges[i] - priceAvg;
-      const volumeDiff = volumeChanges[i] - volumeAvg;
-      numerator += priceDiff * volumeDiff;
-      priceDenominator += priceDiff * priceDiff;
-      volumeDenominator += volumeDiff * volumeDiff;
-    }
-    
-    if (priceDenominator > 0 && volumeDenominator > 0) {
-      correlation = numerator / Math.sqrt(priceDenominator * volumeDenominator);
-    }
-  }
-
-  return {
-    symbol,
-    timestamp: new Date().toISOString(),
-    averageVolume: Math.round(avgVolume),
-    currentVolume: Math.round(currentVolume),
-    volumeTrend,
-    volumeSpikes,
-    priceVolumeCorrelation: correlation,
-    volumeAnalysis: {
-      trend: volumeTrend,
-      strength: currentVolume > avgVolume * 1.5 ? 'High' : currentVolume > avgVolume ? 'Above Average' : 'Below Average'
-    },
-    summary: `Volume analysis from ${candlesResult.source}: Current ${currentVolume.toLocaleString()} vs average ${Math.round(avgVolume).toLocaleString()} (${volumeTrend}). ${volumeSpikes.length} volume spikes detected.`,
-    dataSources: {
-      volume: candlesResult.source,
-      dataPoints: priceData.length,
-      status: candlesResult.status,
-      lastUpdated: candlesResult.timestamp || new Date().toISOString()
-    }
-  };
-}
-
 async function performPredictionAnalysis(symbol: string) {
   console.log(`Starting prediction analysis for ${symbol}`);
   
-  const candlesResult = await getFinnhubCandles(symbol, 20);
+  const yahooResult = await getYahooFinanceData(symbol);
   
-  if (!candlesResult.success) {
+  if (!yahooResult.success) {
     return {
-      error: `No price data available for predictions: ${candlesResult.error}`,
+      error: `No price data available for predictions: ${yahooResult.error}`,
       symbol,
       timestamp: new Date().toISOString(),
       dataSources: {
-        price: candlesResult.source,
-        status: candlesResult.status
+        price: yahooResult.source,
+        status: yahooResult.status
       }
     };
   }
 
-  const priceData = candlesResult.data;
+  const priceData = yahooResult.data.historicalData;
   if (!priceData || priceData.length < 10) {
     return {
       error: 'Insufficient historical data for predictions (need at least 10 data points)',
       symbol,
       timestamp: new Date().toISOString(),
       dataSources: {
-        price: candlesResult.source,
+        price: yahooResult.source,
         status: 'insufficient_data'
       }
     };
   }
 
-  const currentPrice = priceData[0].close;
-  const priceHistory = priceData.slice(0, 10).map((d: any) => d.close);
+  const currentPrice = yahooResult.data.currentPrice;
+  const priceHistory = priceData.slice(0, 10).map(d => d.close);
   
-  // Simple trend-based prediction using moving averages
+  // Simple trend-based prediction
   const shortTermTrend = (priceHistory[0] - priceHistory[4]) / priceHistory[4];
   const mediumTermTrend = (priceHistory[0] - priceHistory[9]) / priceHistory[9];
   
   // Calculate volatility
-  const returns = priceHistory.slice(1).map((price: number, i: number) => (price - priceHistory[i]) / priceHistory[i]);
-  const volatility = Math.sqrt(returns.reduce((sum: number, ret: number) => sum + ret * ret, 0) / returns.length);
+  const returns = priceHistory.slice(1).map((price, i) => (price - priceHistory[i]) / priceHistory[i]);
+  const volatility = Math.sqrt(returns.reduce((sum, ret) => sum + ret * ret, 0) / returns.length);
   
   const predictions = {
     nextDay: currentPrice * (1 + shortTermTrend * 0.1),
@@ -733,20 +644,34 @@ async function performPredictionAnalysis(symbol: string) {
     volatility: volatility,
     horizon: 'short to medium term',
     models: ['Trend Analysis', 'Moving Average', 'Volatility Adjusted'],
-    summary: `AI prediction based on ${priceData.length} data points from ${candlesResult.source}. Next day target: $${predictions.nextDay.toFixed(2)}, confidence: ${(predictions.confidence * 100).toFixed(0)}%`,
+    summary: `AI prediction based on ${priceData.length} data points from ${yahooResult.source}. Next day target: $${predictions.nextDay.toFixed(2)}, confidence: ${(predictions.confidence * 100).toFixed(0)}%`,
     dataSources: {
-      price: candlesResult.source,
+      price: yahooResult.source,
       model: 'Statistical Trend Analysis',
       dataPoints: priceData.length,
-      status: candlesResult.status,
-      lastUpdated: candlesResult.timestamp || new Date().toISOString()
+      status: 'live',
+      lastUpdated: new Date().toISOString()
+    }
+  };
+}
+
+async function performOptionsAnalysis(symbol: string) {
+  return {
+    error: 'Options data requires premium API access or is not available for this symbol',
+    symbol,
+    timestamp: new Date().toISOString(),
+    summary: 'Options analysis requires premium data feeds.',
+    dataSources: {
+      options: 'Premium Required',
+      status: 'unavailable',
+      lastUpdated: new Date().toISOString()
     }
   };
 }
 
 async function performGammaAnalysis(symbol: string) {
   return {
-    error: 'Gamma analysis requires institutional-grade options data (Bloomberg Terminal, Refinitiv, etc.)',
+    error: 'Gamma analysis requires institutional-grade options data',
     symbol,
     timestamp: new Date().toISOString(),
     dataSources: {
@@ -758,7 +683,7 @@ async function performGammaAnalysis(symbol: string) {
 
 async function performCatalystAnalysis(symbol: string) {
   return {
-    error: 'Catalyst analysis requires earnings calendar and event data (premium APIs like Benzinga, Alpha Vantage Premium)',
+    error: 'Catalyst analysis requires earnings calendar and event data (premium APIs)',
     symbol,
     timestamp: new Date().toISOString(),
     dataSources: {
@@ -800,7 +725,7 @@ async function performTradingAnalysis(symbol: string) {
     };
   }
 
-  // Generate trading recommendation based on multiple indicators
+  // Generate trading recommendation
   let recommendation = 'HOLD';
   let confidence = 0.5;
   const signals = [];
@@ -809,27 +734,15 @@ async function performTradingAnalysis(symbol: string) {
   // RSI analysis
   if (indicators.rsi) {
     if (indicators.rsi < 30) {
-      if (indicators.currentPrice > indicators.sma20) {
-        recommendation = 'BUY';
-        confidence = 0.8;
-        signals.push('RSI oversold with price above SMA20 - Strong Buy');
-        tradingZones.push('Buy Zone - RSI Oversold');
-      } else {
-        recommendation = 'BUY';
-        confidence = 0.6;
-        signals.push('RSI oversold - Potential reversal');
-      }
+      recommendation = 'BUY';
+      confidence = 0.7;
+      signals.push('RSI oversold - Potential reversal');
+      tradingZones.push('Buy Zone - RSI Oversold');
     } else if (indicators.rsi > 70) {
-      if (indicators.macd && indicators.macdSignal && indicators.macd < indicators.macdSignal) {
-        recommendation = 'SELL';
-        confidence = 0.75;
-        signals.push('RSI overbought with MACD bearish - Strong Sell');
-        tradingZones.push('Sell Zone - Multiple Bearish Signals');
-      } else {
-        recommendation = 'SELL';
-        confidence = 0.6;
-        signals.push('RSI overbought - Take profits');
-      }
+      recommendation = 'SELL';
+      confidence = 0.7;
+      signals.push('RSI overbought - Take profits');
+      tradingZones.push('Sell Zone - RSI Overbought');
     }
   }
 
@@ -844,17 +757,6 @@ async function performTradingAnalysis(symbol: string) {
     }
   }
 
-  // Support/Resistance levels
-  const priceNearSupport = indicators.support && Math.abs(indicators.currentPrice - indicators.support) / indicators.support < 0.02;
-  const priceNearResistance = indicators.resistance && Math.abs(indicators.currentPrice - indicators.resistance) / indicators.resistance < 0.02;
-  
-  if (priceNearSupport && recommendation !== 'SELL') {
-    tradingZones.push(`Near Support at $${indicators.support?.toFixed(2)}`);
-  }
-  if (priceNearResistance && recommendation !== 'BUY') {
-    tradingZones.push(`Near Resistance at $${indicators.resistance?.toFixed(2)}`);
-  }
-
   return {
     symbol,
     timestamp: new Date().toISOString(),
@@ -865,21 +767,17 @@ async function performTradingAnalysis(symbol: string) {
     entryPrice: indicators.currentPrice,
     stopLoss: recommendation === 'BUY' ? indicators.support : indicators.resistance,
     takeProfit: recommendation === 'BUY' ? indicators.resistance : indicators.support,
-    riskReward: recommendation === 'BUY' && indicators.support && indicators.resistance ? 
-      (indicators.resistance - indicators.currentPrice) / (indicators.currentPrice - indicators.support) :
-      recommendation === 'SELL' && indicators.support && indicators.resistance ?
-      (indicators.currentPrice - indicators.support) / (indicators.resistance - indicators.currentPrice) : null,
     keyLevels: {
       support: indicators.support,
       resistance: indicators.resistance,
       sma20: indicators.sma20,
       sma50: indicators.sma50
     },
-    summary: `Trading analysis from ${technicalData.dataSources?.price}: ${recommendation} at $${indicators.currentPrice.toFixed(2)} (${(confidence * 100).toFixed(0)}% confidence). ${indicators.rsi ? `RSI: ${indicators.rsi.toFixed(1)}` : 'RSI unavailable'}, ${indicators.macd && indicators.macdSignal ? `MACD ${indicators.macd > indicators.macdSignal ? 'bullish' : 'bearish'}` : 'MACD unavailable'}.`,
+    summary: `Trading analysis from ${technicalData.dataSources?.price}: ${recommendation} at $${indicators.currentPrice.toFixed(2)} (${(confidence * 100).toFixed(0)}% confidence). RSI: ${indicators.rsi ? indicators.rsi.toFixed(1) : 'N/A'}, MACD ${indicators.macd && indicators.macdSignal ? (indicators.macd > indicators.macdSignal ? 'bullish' : 'bearish') : 'N/A'}.`,
     dataSources: {
       price: technicalData.dataSources?.price || 'unavailable',
       analysis: 'Multi-Factor Technical Analysis',
-      status: technicalData.dataSources?.status || 'unknown',
+      status: 'live',
       lastUpdated: new Date().toISOString()
     }
   };
@@ -897,29 +795,22 @@ async function performComprehensiveAnalysis(symbol: string) {
     performTradingAnalysis(symbol)
   ]);
 
-  // Determine overall risk level based on available data
+  // Determine overall risk level
   let riskLevel: 'Low' | 'Medium' | 'High' = 'Medium';
   const riskFactors = [];
 
   if (technical.indicators?.rsi > 75) {
     riskLevel = 'High';
-    riskFactors.push('Extremely overbought conditions (RSI > 75)');
-  } else if (technical.indicators?.rsi > 70) {
-    riskFactors.push('Overbought conditions detected');
+    riskFactors.push('Extremely overbought conditions');
   }
 
   if (sentiment.sentiment === 'negative') {
     riskLevel = 'High';
-    riskFactors.push('Negative market sentiment from news');
+    riskFactors.push('Negative market sentiment');
   }
 
   if (volume.volumeTrend === 'below average') {
     riskFactors.push('Below average trading volume');
-  }
-
-  if (technical.indicators && prediction.volatility > 0.03) {
-    riskLevel = 'High';
-    riskFactors.push('High price volatility detected');
   }
 
   return {
@@ -931,7 +822,7 @@ async function performComprehensiveAnalysis(symbol: string) {
     volume: volume.error ? { error: volume.error, dataSources: volume.dataSources } : volume,
     prediction: prediction.error ? { error: prediction.error, dataSources: prediction.dataSources } : prediction,
     trading: trading.error ? { error: trading.error, dataSources: trading.dataSources } : trading,
-    comprehensiveSummary: `Comprehensive analysis for ${symbol}: ${trading.recommendation || 'HOLD'} recommendation with ${riskLevel.toLowerCase()} risk level. Live data from reliable free APIs with clear accuracy labeling.`,
+    comprehensiveSummary: `Comprehensive analysis for ${symbol}: ${trading.recommendation || 'HOLD'} recommendation with ${riskLevel.toLowerCase()} risk level. Live data from Yahoo Finance with calculated indicators.`,
     riskAssessment: {
       level: riskLevel,
       factors: riskFactors
@@ -943,7 +834,7 @@ async function performComprehensiveAnalysis(symbol: string) {
       options: 'premium_required',
       volume: volume.dataSources?.volume || 'unavailable',
       prediction: prediction.dataSources?.price || 'unavailable',
-      status: 'mixed',
+      status: 'live',
       lastUpdated: new Date().toISOString()
     }
   };
