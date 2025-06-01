@@ -1,8 +1,9 @@
+
 import React from 'react';
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Calendar, AlertCircle, RefreshCw, Star, TrendingUp, Building2, DollarSign, FileText } from 'lucide-react';
+import { Calendar, AlertCircle, RefreshCw, Star, TrendingUp, Building2 } from 'lucide-react';
 import { useStockAnalysis } from '@/hooks/useStockAnalysis';
 
 interface CatalystPanelProps {
@@ -39,26 +40,10 @@ export const CatalystPanel: React.FC<CatalystPanelProps> = ({ symbol }) => {
     return 'text-red-400';
   };
 
-  const getEventIcon = (type: string) => {
-    switch (type?.toLowerCase()) {
-      case 'earnings': return <TrendingUp className="h-3 w-3" />;
-      case 'dividend': return <DollarSign className="h-3 w-3" />;
-      case 'regulatory': 
-      case 'clinical': return <Building2 className="h-3 w-3" />;
-      case 'corporate_action': return <FileText className="h-3 w-3" />;
-      default: return <Star className="h-3 w-3" />;
-    }
-  };
-
-  const getEventTypeColor = (type: string) => {
-    switch (type?.toLowerCase()) {
-      case 'earnings': return 'bg-blue-500/20 text-blue-400';
-      case 'dividend': return 'bg-green-500/20 text-green-400';
-      case 'regulatory': 
-      case 'clinical': return 'bg-purple-500/20 text-purple-400';
-      case 'corporate_action': return 'bg-orange-500/20 text-orange-400';
-      default: return 'bg-slate-500/20 text-slate-400';
-    }
+  const getSourceIcon = (source: string) => {
+    if (source?.toLowerCase().includes('fda')) return <Building2 className="h-3 w-3" />;
+    if (source?.toLowerCase().includes('earnings')) return <TrendingUp className="h-3 w-3" />;
+    return <Star className="h-3 w-3" />;
   };
 
   return (
@@ -81,7 +66,6 @@ export const CatalystPanel: React.FC<CatalystPanelProps> = ({ symbol }) => {
         {catalystData?.dataSource && (
           <div className="text-xs text-slate-400">
             Source: {catalystData.dataSource} • Updated: {catalystData.lastUpdated ? new Date(catalystData.lastUpdated).toLocaleString() : 'N/A'}
-            {catalystData.totalEvents && <span> • {catalystData.totalEvents} events found</span>}
           </div>
         )}
       </CardHeader>
@@ -114,68 +98,31 @@ export const CatalystPanel: React.FC<CatalystPanelProps> = ({ symbol }) => {
           </div>
         ) : catalystData ? (
           <div className="space-y-6">
-            {/* Quick Stats */}
-            <div className="grid grid-cols-2 gap-4">
-              <div className="p-3 bg-slate-700/50 rounded-lg">
-                <div className="text-sm text-slate-400">Next Earnings</div>
-                <div className="text-lg font-bold text-white">
-                  {catalystData.nextEarnings || 'TBD'}
-                </div>
-                <div className="text-xs text-slate-400">Estimated</div>
-              </div>
-              <div className="p-3 bg-slate-700/50 rounded-lg">
-                <div className="text-sm text-slate-400">Ex-Dividend</div>
-                <div className="text-lg font-bold text-white">
-                  {catalystData.exDividend || 'N/A'}
-                </div>
-                <div className="text-xs text-slate-400">Date</div>
-              </div>
-            </div>
-
             {/* Upcoming Events */}
             {catalystData.upcomingEvents && catalystData.upcomingEvents.length > 0 && (
               <div>
                 <h4 className="text-white font-medium mb-3 flex items-center">
                   <Star className="h-4 w-4 mr-2" />
-                  Key Upcoming Events ({catalystData.upcomingEvents.length})
+                  Key Upcoming Events
                 </h4>
-                <div className="space-y-3 max-h-96 overflow-y-auto">
-                  {catalystData.upcomingEvents.map((event: any, index: number) => {
+                <div className="space-y-3">
+                  {catalystData.upcomingEvents.slice(0, 8).map((event: any, index: number) => {
                     const daysUntil = getDaysUntil(event.date);
                     const isUrgent = daysUntil <= 7;
                     const isSoon = daysUntil <= 30;
                     
                     return (
-                      <div key={index} className={`p-4 rounded-lg border transition-all hover:bg-slate-700/20 ${
-                        isUrgent ? 'border-red-400/50 bg-red-400/5' : 
-                        isSoon ? 'border-yellow-400/50 bg-yellow-400/5' : 
-                        'border-slate-600/50 bg-slate-700/30'
-                      }`}>
+                      <div key={index} className={`p-4 rounded-lg border ${isUrgent ? 'border-red-400/50 bg-red-400/5' : isSoon ? 'border-yellow-400/50 bg-yellow-400/5' : 'border-slate-600/50 bg-slate-700/30'}`}>
                         <div className="flex items-start justify-between mb-3">
                           <div className="flex-1">
                             <div className="flex items-center space-x-2 mb-1">
-                              {getEventIcon(event.type)}
+                              {getSourceIcon(event.source)}
                               <h5 className="text-white font-medium">{event.title}</h5>
-                              {event.type && (
-                                <Badge variant="outline" className={`text-xs ${getEventTypeColor(event.type)}`}>
-                                  {event.type}
-                                </Badge>
-                              )}
                             </div>
-                            <p className="text-sm text-slate-300 mb-2 leading-relaxed">{event.description}</p>
-                            <div className="flex items-center space-x-4 text-xs text-slate-500">
-                              <span>Source: {event.source}</span>
-                              {event.url && (
-                                <a 
-                                  href={event.url} 
-                                  target="_blank" 
-                                  rel="noopener noreferrer"
-                                  className="text-blue-400 hover:text-blue-300 underline"
-                                >
-                                  Read more
-                                </a>
-                              )}
-                            </div>
+                            <p className="text-sm text-slate-300 mb-2">{event.description}</p>
+                            {event.source && (
+                              <p className="text-xs text-slate-500">Source: {event.source}</p>
+                            )}
                           </div>
                           <div className="ml-3 space-y-2 text-right">
                             <Badge 
@@ -218,6 +165,24 @@ export const CatalystPanel: React.FC<CatalystPanelProps> = ({ symbol }) => {
               </div>
             )}
 
+            {/* Quick Stats */}
+            <div className="grid grid-cols-2 gap-4">
+              <div className="p-3 bg-slate-700/50 rounded-lg">
+                <div className="text-sm text-slate-400">Next Earnings</div>
+                <div className="text-lg font-bold text-white">
+                  {catalystData.nextEarnings || 'TBD'}
+                </div>
+                <div className="text-xs text-slate-400">Estimated</div>
+              </div>
+              <div className="p-3 bg-slate-700/50 rounded-lg">
+                <div className="text-sm text-slate-400">Ex-Dividend</div>
+                <div className="text-lg font-bold text-white">
+                  {catalystData.exDividend || 'N/A'}
+                </div>
+                <div className="text-xs text-slate-400">Date</div>
+              </div>
+            </div>
+
             {/* Analysis Summary */}
             <div className="p-4 bg-slate-700/30 rounded-lg border border-slate-600/50">
               <h4 className="text-white font-medium mb-2 flex items-center">
@@ -236,11 +201,8 @@ export const CatalystPanel: React.FC<CatalystPanelProps> = ({ symbol }) => {
                   <Calendar className="h-4 w-4 text-blue-400" />
                   <span className="text-blue-400 font-medium">No Immediate Catalysts Identified</span>
                 </div>
-                <p className="text-sm text-slate-300 mb-2">
-                  Enhanced catalyst analysis using multiple data sources found no major upcoming events.
-                </p>
-                <p className="text-xs text-slate-400">
-                  Check back regularly as new events are identified from financial calendars and news analysis.
+                <p className="text-sm text-slate-300">
+                  Check back regularly as new events are identified from news analysis and corporate announcements.
                 </p>
               </div>
             )}
