@@ -1,4 +1,3 @@
-
 import { StockSearchWidget } from "@/components/StockSearchWidget";
 import { TechnicalAnalysisPanel } from "@/components/TechnicalAnalysisPanel";
 import { NewsAnalysisPanel } from "@/components/NewsAnalysisPanel";
@@ -18,6 +17,7 @@ import { TradingViewEconomicCalendar } from "@/components/TradingViewEconomicCal
 import { TradingViewFundamentals } from "@/components/TradingViewFundamentals";
 import { TradingViewCompanyProfile } from "@/components/TradingViewCompanyProfile";
 import { TradingViewScreener } from "@/components/TradingViewScreener";
+import { NewsCatalystTracker } from "@/components/NewsCatalystTracker";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { RefreshCw, TrendingUp, Calendar, Building2, BarChart3, Search, Home, Brain } from "lucide-react";
@@ -248,6 +248,7 @@ const Index = () => {
                   <NewsAnalysisPanel symbol={selectedStock} />
                   <VolumeAnalysisPanel symbol={selectedStock} />
                   <OptionsAnalysisPanel symbol={selectedStock} />
+                  <NewsCatalystTracker symbol={selectedStock} />
                   <GammaLevelsPanel symbol={selectedStock} />
                   <CatalystPanel symbol={selectedStock} />
                   <PredictionPanel symbol={selectedStock} />

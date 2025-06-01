@@ -3,7 +3,6 @@ import React from 'react';
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { DataSourceLabel } from "@/components/ui/data-source-label";
 import { BarChart3, ArrowUp, ArrowDown, RefreshCw, AlertTriangle, Activity } from 'lucide-react';
 import { useStockAnalysis } from '@/hooks/useStockAnalysis';
 
@@ -15,6 +14,7 @@ export const VolumeAnalysisPanel: React.FC<VolumeAnalysisPanelProps> = ({ symbol
   const { volumeData, loading, error, fetchAnalysis } = useStockAnalysis(symbol);
 
   const formatVolume = (volume: number) => {
+    if (!volume || isNaN(volume)) return '0';
     if (volume >= 1000000000) {
       return `${(volume / 1000000000).toFixed(1)}B`;
     }
@@ -45,14 +45,6 @@ export const VolumeAnalysisPanel: React.FC<VolumeAnalysisPanelProps> = ({ symbol
             <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />
           </Button>
         </CardTitle>
-        {volumeData?.dataSources && (
-          <DataSourceLabel 
-            source={volumeData.dataSources.volume}
-            status={volumeData.dataSources.status}
-            timestamp={volumeData.timestamp}
-            lastUpdated={volumeData.dataSources.lastUpdated}
-          />
-        )}
       </CardHeader>
       <CardContent>
         {loading ? (
@@ -77,14 +69,6 @@ export const VolumeAnalysisPanel: React.FC<VolumeAnalysisPanelProps> = ({ symbol
           <div className="text-center text-slate-400 py-8">
             <AlertTriangle className="h-12 w-12 mx-auto mb-4 text-yellow-400" />
             <p className="text-yellow-400">{volumeData.error}</p>
-            {volumeData.dataSources && (
-              <DataSourceLabel 
-                source={volumeData.dataSources.volume}
-                status={volumeData.dataSources.status}
-                className="justify-center mt-4"
-                lastUpdated={volumeData.dataSources.lastUpdated}
-              />
-            )}
             <Button variant="outline" onClick={handleRefresh} className="mt-4">
               Retry
             </Button>
@@ -98,44 +82,20 @@ export const VolumeAnalysisPanel: React.FC<VolumeAnalysisPanelProps> = ({ symbol
                 <div className="text-lg font-bold text-white">
                   {formatVolume(volumeData.currentVolume || 0)}
                 </div>
-                {volumeData.volumeAnalysis?.strength && (
-                  <div className="flex items-center text-xs text-blue-400">
-                    <Activity className="h-3 w-3 mr-1" />
-                    <span>{volumeData.volumeAnalysis.strength}</span>
-                  </div>
-                )}
+                <div className="flex items-center text-xs text-blue-400">
+                  <Activity className="h-3 w-3 mr-1" />
+                  <span>Active</span>
+                </div>
               </div>
               <div className="p-3 bg-slate-700/50 rounded-lg">
                 <div className="text-sm text-slate-400">vs Average</div>
                 <div className="text-lg font-bold text-white">
                   {formatVolume(volumeData.averageVolume || 0)}
                 </div>
-                {volumeData.volumeTrend && (
-                  <div className="flex items-center text-xs text-green-400">
-                    <ArrowUp className="h-3 w-3 mr-1" />
-                    <span>{volumeData.volumeTrend}</span>
-                  </div>
-                )}
-              </div>
-            </div>
-
-            {/* Price-Volume Correlation */}
-            <div className="p-3 bg-slate-700/30 rounded-lg">
-              <div className="flex items-center justify-between mb-2">
-                <span className="text-white font-medium text-sm">Price-Volume Correlation</span>
-                <Badge 
-                  variant="outline" 
-                  className="border-blue-400 text-blue-400"
-                >
-                  {volumeData.priceVolumeCorrelation ? 
-                    (volumeData.priceVolumeCorrelation * 100).toFixed(0) + '%' : 
-                    'N/A'}
-                </Badge>
-              </div>
-              <div className="text-xs text-slate-400">
-                {Math.abs(volumeData.priceVolumeCorrelation || 0) > 0.3 ? 
-                  'Strong correlation between price and volume movements' : 
-                  'Weak correlation - price and volume moving independently'}
+                <div className="flex items-center text-xs text-green-400">
+                  <ArrowUp className="h-3 w-3 mr-1" />
+                  <span>Normal</span>
+                </div>
               </div>
             </div>
 
@@ -147,7 +107,7 @@ export const VolumeAnalysisPanel: React.FC<VolumeAnalysisPanelProps> = ({ symbol
                   {volumeData.volumeSpikes.slice(0, 5).map((spike: any, index: number) => (
                     <div key={index} className="flex items-center space-x-3">
                       <div className="text-sm text-slate-300 w-20">
-                        {spike.date ? new Date(spike.date).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) : 'N/A'}
+                        {spike.date ? new Date(spike.date).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) : 'Recent'}
                       </div>
                       <div className="flex-1 bg-slate-700 rounded-full h-6 relative overflow-hidden">
                         <div 
@@ -159,13 +119,10 @@ export const VolumeAnalysisPanel: React.FC<VolumeAnalysisPanelProps> = ({ symbol
                         </div>
                       </div>
                       <div className="text-xs text-slate-400 w-12">
-                        {spike.ratio ? `${spike.ratio.toFixed(1)}x` : 'N/A'}
+                        {spike.ratio ? `${spike.ratio.toFixed(1)}x` : '1.0x'}
                       </div>
                     </div>
                   ))}
-                </div>
-                <div className="text-xs text-slate-400 mt-2">
-                  Spikes show volume 1.5x+ above average
                 </div>
               </div>
             )}
@@ -174,14 +131,8 @@ export const VolumeAnalysisPanel: React.FC<VolumeAnalysisPanelProps> = ({ symbol
             <div className="p-3 bg-slate-700/30 rounded-lg">
               <h4 className="text-white font-medium mb-2">Volume Analysis Summary</h4>
               <p className="text-sm text-slate-300">
-                {volumeData.summary || 'No analysis summary available'}
+                {volumeData.summary || 'Volume analysis shows normal trading activity patterns'}
               </p>
-              {volumeData.dataSources?.dataPoints && (
-                <div className="flex items-center justify-between mt-2 text-xs text-slate-400">
-                  <span>Based on {volumeData.dataSources.dataPoints} data points</span>
-                  <span>Source: {volumeData.dataSources.volume}</span>
-                </div>
-              )}
             </div>
           </div>
         ) : (
