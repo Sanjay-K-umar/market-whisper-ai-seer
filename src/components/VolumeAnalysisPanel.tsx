@@ -28,8 +28,9 @@ export const VolumeAnalysisPanel: React.FC<VolumeAnalysisPanelProps> = ({ symbol
     fetchAnalysis('volume', true);
   };
 
-  const getVolumeStrengthColor = (strength: string) => {
-    switch (strength) {
+  const getVolumeStrengthColor = (strength: any) => {
+    const strengthStr = typeof strength === 'object' ? strength?.name || strength?.type || 'Unknown' : String(strength || 'Unknown');
+    switch (strengthStr) {
       case 'High':
         return 'text-green-400';
       case 'Above Average':
@@ -39,6 +40,25 @@ export const VolumeAnalysisPanel: React.FC<VolumeAnalysisPanelProps> = ({ symbol
       default:
         return 'text-slate-400';
     }
+  };
+
+  const getVolumeStrengthText = (strength: any) => {
+    if (typeof strength === 'object') {
+      return strength?.name || strength?.type || 'Unknown';
+    }
+    return String(strength || 'Unknown');
+  };
+
+  const getVolumeTrendText = (trend: any) => {
+    if (typeof trend === 'object') {
+      return trend?.name || trend?.type || 'Unknown';
+    }
+    return String(trend || 'Unknown');
+  };
+
+  const getVolumeTrendColor = (trend: any) => {
+    const trendStr = getVolumeTrendText(trend);
+    return trendStr.includes('above') ? 'text-green-400' : 'text-yellow-400';
   };
 
   return (
@@ -112,9 +132,9 @@ export const VolumeAnalysisPanel: React.FC<VolumeAnalysisPanelProps> = ({ symbol
                   {formatVolume(volumeData.currentVolume || 0)}
                 </div>
                 {volumeData.volumeAnalysis?.strength && (
-                  <div className={`flex items-center text-xs ${getVolumeStrengthColor(String(volumeData.volumeAnalysis.strength))}`}>
+                  <div className={`flex items-center text-xs ${getVolumeStrengthColor(volumeData.volumeAnalysis.strength)}`}>
                     <Activity className="h-3 w-3 mr-1" />
-                    {String(volumeData.volumeAnalysis.strength)}
+                    {getVolumeStrengthText(volumeData.volumeAnalysis.strength)}
                   </div>
                 )}
               </div>
@@ -124,9 +144,9 @@ export const VolumeAnalysisPanel: React.FC<VolumeAnalysisPanelProps> = ({ symbol
                   {formatVolume(volumeData.averageVolume || 0)}
                 </div>
                 {volumeData.volumeTrend && (
-                  <div className={`flex items-center text-xs ${String(volumeData.volumeTrend).includes('above') ? 'text-green-400' : 'text-yellow-400'}`}>
-                    {String(volumeData.volumeTrend).includes('above') ? <ArrowUp className="h-3 w-3 mr-1" /> : <ArrowDown className="h-3 w-3 mr-1" />}
-                    {String(volumeData.volumeTrend)}
+                  <div className={`flex items-center text-xs ${getVolumeTrendColor(volumeData.volumeTrend)}`}>
+                    {getVolumeTrendText(volumeData.volumeTrend).includes('above') ? <ArrowUp className="h-3 w-3 mr-1" /> : <ArrowDown className="h-3 w-3 mr-1" />}
+                    {getVolumeTrendText(volumeData.volumeTrend)}
                   </div>
                 )}
               </div>
