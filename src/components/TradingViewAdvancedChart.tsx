@@ -7,7 +7,6 @@ interface TradingViewAdvancedChartProps {
   height?: string | number;
   theme?: 'light' | 'dark';
   interval?: string;
-  exchange?: 'NASDAQ' | 'NYSE' | 'OTC';
 }
 
 export const TradingViewAdvancedChart: React.FC<TradingViewAdvancedChartProps> = ({
@@ -15,13 +14,18 @@ export const TradingViewAdvancedChart: React.FC<TradingViewAdvancedChartProps> =
   width = "100%",
   height = 500,
   theme = "dark",
-  interval = "D",
-  exchange = "NASDAQ"
+  interval = "D"
 }) => {
   const containerRef = useRef<HTMLDivElement>(null);
+  const scriptRef = useRef<HTMLScriptElement | null>(null);
 
   useEffect(() => {
-    // Clear existing widget (if any)
+    // Clean up previous script
+    if (scriptRef.current) {
+      scriptRef.current.remove();
+    }
+
+    // Clear container
     if (containerRef.current) {
       containerRef.current.innerHTML = '';
     }
@@ -35,23 +39,12 @@ export const TradingViewAdvancedChart: React.FC<TradingViewAdvancedChartProps> =
       
       containerRef.current.appendChild(widgetContainer);
 
-      // Create copyright div
-      const copyrightDiv = document.createElement('div');
-      copyrightDiv.className = 'tradingview-widget-copyright';
-      copyrightDiv.innerHTML = '<a href="https://www.tradingview.com/" rel="noopener nofollow" target="_blank"><span class="blue-text">Track all markets on TradingView</span></a>';
-      containerRef.current.appendChild(copyrightDiv);
-
-      // Create script element
       const script = document.createElement('script');
       script.src = 'https://s3.tradingview.com/external-embedding/embed-widget-advanced-chart.js';
       script.async = true;
-      
-      // Build dynamic symbol with exchange prefix
-      const tvSymbol = `${exchange}:${symbol}`;
-      
       script.innerHTML = JSON.stringify({
         autosize: true,
-        symbol: tvSymbol,
+        symbol: `NASDAQ:${symbol}`,
         interval: interval,
         timezone: "Etc/UTC",
         theme: theme,
@@ -78,8 +71,15 @@ export const TradingViewAdvancedChart: React.FC<TradingViewAdvancedChartProps> =
       });
 
       containerRef.current.appendChild(script);
+      scriptRef.current = script;
     }
-  }, [symbol, width, height, theme, interval, exchange]);
+
+    return () => {
+      if (scriptRef.current) {
+        scriptRef.current.remove();
+      }
+    };
+  }, [symbol, width, height, theme, interval]);
 
   return (
     <div className="tradingview-widget-container bg-slate-800 rounded-lg overflow-hidden">
