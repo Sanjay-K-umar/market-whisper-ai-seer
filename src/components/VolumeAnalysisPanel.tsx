@@ -112,9 +112,9 @@ export const VolumeAnalysisPanel: React.FC<VolumeAnalysisPanelProps> = ({ symbol
                   {formatVolume(volumeData.currentVolume || 0)}
                 </div>
                 {volumeData.volumeAnalysis?.strength && (
-                  <div className={`flex items-center text-xs ${getVolumeStrengthColor(volumeData.volumeAnalysis.strength)}`}>
+                  <div className={`flex items-center text-xs ${getVolumeStrengthColor(String(volumeData.volumeAnalysis.strength))}`}>
                     <Activity className="h-3 w-3 mr-1" />
-                    {volumeData.volumeAnalysis.strength}
+                    {String(volumeData.volumeAnalysis.strength)}
                   </div>
                 )}
               </div>
@@ -124,9 +124,9 @@ export const VolumeAnalysisPanel: React.FC<VolumeAnalysisPanelProps> = ({ symbol
                   {formatVolume(volumeData.averageVolume || 0)}
                 </div>
                 {volumeData.volumeTrend && (
-                  <div className={`flex items-center text-xs ${volumeData.volumeTrend.includes('above') ? 'text-green-400' : 'text-yellow-400'}`}>
-                    {volumeData.volumeTrend.includes('above') ? <ArrowUp className="h-3 w-3 mr-1" /> : <ArrowDown className="h-3 w-3 mr-1" />}
-                    {volumeData.volumeTrend}
+                  <div className={`flex items-center text-xs ${String(volumeData.volumeTrend).includes('above') ? 'text-green-400' : 'text-yellow-400'}`}>
+                    {String(volumeData.volumeTrend).includes('above') ? <ArrowUp className="h-3 w-3 mr-1" /> : <ArrowDown className="h-3 w-3 mr-1" />}
+                    {String(volumeData.volumeTrend)}
                   </div>
                 )}
               </div>
