@@ -3,7 +3,7 @@ import React from 'react';
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Calendar, AlertCircle, RefreshCw, Star } from 'lucide-react';
+import { Calendar, AlertCircle, RefreshCw, Star, TrendingUp, Building2 } from 'lucide-react';
 import { useStockAnalysis } from '@/hooks/useStockAnalysis';
 
 interface CatalystPanelProps {
@@ -19,10 +19,10 @@ export const CatalystPanel: React.FC<CatalystPanelProps> = ({ symbol }) => {
 
   const getImpactColor = (impact: string) => {
     switch (impact?.toLowerCase()) {
-      case 'high': return 'border-red-400 text-red-400';
-      case 'medium': return 'border-yellow-400 text-yellow-400';
-      case 'low': return 'border-green-400 text-green-400';
-      default: return 'border-slate-400 text-slate-400';
+      case 'high': return 'border-red-400 text-red-400 bg-red-400/10';
+      case 'medium': return 'border-yellow-400 text-yellow-400 bg-yellow-400/10';
+      case 'low': return 'border-green-400 text-green-400 bg-green-400/10';
+      default: return 'border-slate-400 text-slate-400 bg-slate-400/10';
     }
   };
 
@@ -38,6 +38,12 @@ export const CatalystPanel: React.FC<CatalystPanelProps> = ({ symbol }) => {
     if (confidence >= 0.8) return 'text-green-400';
     if (confidence >= 0.6) return 'text-yellow-400';
     return 'text-red-400';
+  };
+
+  const getSourceIcon = (source: string) => {
+    if (source?.toLowerCase().includes('fda')) return <Building2 className="h-3 w-3" />;
+    if (source?.toLowerCase().includes('earnings')) return <TrendingUp className="h-3 w-3" />;
+    return <Star className="h-3 w-3" />;
   };
 
   return (
@@ -87,7 +93,7 @@ export const CatalystPanel: React.FC<CatalystPanelProps> = ({ symbol }) => {
             <p className="text-yellow-400 mb-4">{catalystData.error}</p>
             <p className="text-sm text-slate-500">{catalystData.summary}</p>
             <Button variant="outline" onClick={handleRefresh} className="mt-4">
-              Retry with News Analysis
+              Retry Analysis
             </Button>
           </div>
         ) : catalystData ? (
@@ -97,42 +103,59 @@ export const CatalystPanel: React.FC<CatalystPanelProps> = ({ symbol }) => {
               <div>
                 <h4 className="text-white font-medium mb-3 flex items-center">
                   <Star className="h-4 w-4 mr-2" />
-                  Key Events
+                  Key Upcoming Events
                 </h4>
                 <div className="space-y-3">
-                  {catalystData.upcomingEvents.slice(0, 6).map((event: any, index: number) => {
+                  {catalystData.upcomingEvents.slice(0, 8).map((event: any, index: number) => {
                     const daysUntil = getDaysUntil(event.date);
+                    const isUrgent = daysUntil <= 7;
+                    const isSoon = daysUntil <= 30;
+                    
                     return (
-                      <div key={index} className="p-3 bg-slate-700/30 rounded-lg">
-                        <div className="flex items-start justify-between mb-2">
+                      <div key={index} className={`p-4 rounded-lg border ${isUrgent ? 'border-red-400/50 bg-red-400/5' : isSoon ? 'border-yellow-400/50 bg-yellow-400/5' : 'border-slate-600/50 bg-slate-700/30'}`}>
+                        <div className="flex items-start justify-between mb-3">
                           <div className="flex-1">
-                            <h5 className="text-white font-medium">{event.title}</h5>
-                            <p className="text-sm text-slate-300 mt-1">{event.description}</p>
+                            <div className="flex items-center space-x-2 mb-1">
+                              {getSourceIcon(event.source)}
+                              <h5 className="text-white font-medium">{event.title}</h5>
+                            </div>
+                            <p className="text-sm text-slate-300 mb-2">{event.description}</p>
                             {event.source && (
-                              <p className="text-xs text-slate-500 mt-1">Source: {event.source}</p>
+                              <p className="text-xs text-slate-500">Source: {event.source}</p>
                             )}
                           </div>
-                          <div className="ml-2 space-y-1">
+                          <div className="ml-3 space-y-2 text-right">
                             <Badge 
                               variant="outline" 
                               className={getImpactColor(event.impact)}
                             >
-                              {event.impact} Impact
+                              {event.impact?.toUpperCase()} Impact
                             </Badge>
                             {event.confidence && (
-                              <div className={`text-xs ${getConfidenceColor(event.confidence)}`}>
+                              <div className={`text-xs font-medium ${getConfidenceColor(event.confidence)}`}>
                                 {(event.confidence * 100).toFixed(0)}% confidence
                               </div>
                             )}
                           </div>
                         </div>
-                        <div className="flex items-center justify-between text-xs">
-                          <span className="text-slate-400">{new Date(event.date).toLocaleDateString()}</span>
-                          <span className={`font-medium ${daysUntil <= 7 ? 'text-yellow-400' : daysUntil <= 30 ? 'text-blue-400' : 'text-slate-400'}`}>
-                            {daysUntil === 0 ? 'Today' : 
-                             daysUntil === 1 ? 'Tomorrow' : 
-                             daysUntil > 0 ? `${daysUntil} days` : 
-                             `${Math.abs(daysUntil)} days ago`}
+                        <div className="flex items-center justify-between text-sm">
+                          <span className="text-slate-400">{new Date(event.date).toLocaleDateString('en-US', { 
+                            weekday: 'short', 
+                            year: 'numeric', 
+                            month: 'short', 
+                            day: 'numeric' 
+                          })}</span>
+                          <span className={`font-medium px-2 py-1 rounded-full text-xs ${
+                            daysUntil === 0 ? 'bg-red-500 text-white' : 
+                            daysUntil === 1 ? 'bg-orange-500 text-white' : 
+                            daysUntil <= 7 ? 'bg-yellow-500 text-black' :
+                            daysUntil <= 30 ? 'bg-blue-500 text-white' : 
+                            'bg-slate-500 text-white'
+                          }`}>
+                            {daysUntil === 0 ? 'TODAY' : 
+                             daysUntil === 1 ? 'TOMORROW' : 
+                             daysUntil > 0 ? `${daysUntil} DAYS` : 
+                             `${Math.abs(daysUntil)} DAYS AGO`}
                           </span>
                         </div>
                       </div>
@@ -142,14 +165,14 @@ export const CatalystPanel: React.FC<CatalystPanelProps> = ({ symbol }) => {
               </div>
             )}
 
-            {/* Earnings & Key Dates */}
+            {/* Quick Stats */}
             <div className="grid grid-cols-2 gap-4">
               <div className="p-3 bg-slate-700/50 rounded-lg">
                 <div className="text-sm text-slate-400">Next Earnings</div>
                 <div className="text-lg font-bold text-white">
                   {catalystData.nextEarnings || 'TBD'}
                 </div>
-                <div className="text-xs text-slate-400">Expected</div>
+                <div className="text-xs text-slate-400">Estimated</div>
               </div>
               <div className="p-3 bg-slate-700/50 rounded-lg">
                 <div className="text-sm text-slate-400">Ex-Dividend</div>
@@ -161,22 +184,25 @@ export const CatalystPanel: React.FC<CatalystPanelProps> = ({ symbol }) => {
             </div>
 
             {/* Analysis Summary */}
-            <div className="p-3 bg-slate-700/30 rounded-lg">
-              <h4 className="text-white font-medium mb-2">Catalyst Impact Analysis</h4>
-              <p className="text-sm text-slate-300">
+            <div className="p-4 bg-slate-700/30 rounded-lg border border-slate-600/50">
+              <h4 className="text-white font-medium mb-2 flex items-center">
+                <TrendingUp className="h-4 w-4 mr-2" />
+                Catalyst Impact Analysis
+              </h4>
+              <p className="text-sm text-slate-300 leading-relaxed">
                 {catalystData.summary || 'Monitor upcoming events for potential volatility and trading opportunities.'}
               </p>
             </div>
 
-            {/* Data Quality Notice */}
-            {catalystData.upcomingEvents && catalystData.upcomingEvents.length === 0 && (
-              <div className="border border-blue-500/30 rounded-lg p-3 bg-blue-500/5">
+            {/* No Events Notice */}
+            {(!catalystData.upcomingEvents || catalystData.upcomingEvents.length === 0) && (
+              <div className="border border-blue-500/30 rounded-lg p-4 bg-blue-500/5">
                 <div className="flex items-center space-x-2 mb-2">
                   <Calendar className="h-4 w-4 text-blue-400" />
-                  <span className="text-blue-400 font-medium">No Immediate Catalysts Found</span>
+                  <span className="text-blue-400 font-medium">No Immediate Catalysts Identified</span>
                 </div>
-                <p className="text-xs text-slate-300">
-                  Check back regularly as new events are identified from news analysis and market data.
+                <p className="text-sm text-slate-300">
+                  Check back regularly as new events are identified from news analysis and corporate announcements.
                 </p>
               </div>
             )}
@@ -185,7 +211,7 @@ export const CatalystPanel: React.FC<CatalystPanelProps> = ({ symbol }) => {
           <div className="text-center text-slate-400 py-8">
             <Calendar className="h-12 w-12 mx-auto mb-4 opacity-50" />
             <p>No catalyst data available</p>
-            <p className="text-sm">Click refresh to load events</p>
+            <p className="text-sm">Click refresh to analyze events</p>
           </div>
         )}
       </CardContent>

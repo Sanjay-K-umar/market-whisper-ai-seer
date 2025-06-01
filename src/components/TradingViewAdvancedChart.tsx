@@ -50,15 +50,24 @@ export const TradingViewAdvancedChart: React.FC<TradingViewAdvancedChartProps> =
         theme: theme,
         style: "1",
         locale: "en",
+        withdateranges: true,
+        hide_side_toolbar: false,
         allow_symbol_change: true,
-        calendar: false,
+        details: true,
+        hotlist: true,
+        studies: [
+          "STD;24h%Volume",
+          "STD;Awesome_Oscillator", 
+          "STD;Bollinger_Bands",
+          "STD;Bull%Bear%Power",
+          "STD;MACD",
+          "BookerIntradayPivots@tv-basicstudies",
+          "STD;Stochastic",
+          "STD;Zig_Zag"
+        ],
         support_host: "https://www.tradingview.com",
         backgroundColor: theme === 'dark' ? "#1e293b" : "#ffffff",
-        gridColor: theme === 'dark' ? "#334155" : "#e2e8f0",
-        hide_top_toolbar: false,
-        hide_legend: false,
-        save_image: false,
-        container_id: widgetContainer
+        gridColor: theme === 'dark' ? "#334155" : "#e2e8f0"
       });
 
       containerRef.current.appendChild(script);
