@@ -29,13 +29,16 @@ export const VolumeAnalysisPanel: React.FC<VolumeAnalysisPanelProps> = ({ symbol
   };
 
   const getVolumeStrengthColor = (strength: any) => {
-    const strengthStr = typeof strength === 'object' ? strength?.name || strength?.type || 'Unknown' : String(strength || 'Unknown');
-    switch (strengthStr) {
-      case 'High':
+    const strengthStr = typeof strength === 'object' ? 
+      (strength?.name || strength?.type || strength?.strength || 'Unknown') : 
+      String(strength || 'Unknown');
+    
+    switch (strengthStr.toLowerCase()) {
+      case 'high':
         return 'text-green-400';
-      case 'Above Average':
+      case 'above average':
         return 'text-blue-400';
-      case 'Below Average':
+      case 'below average':
         return 'text-yellow-400';
       default:
         return 'text-slate-400';
@@ -44,20 +47,20 @@ export const VolumeAnalysisPanel: React.FC<VolumeAnalysisPanelProps> = ({ symbol
 
   const getVolumeStrengthText = (strength: any) => {
     if (typeof strength === 'object') {
-      return strength?.name || strength?.type || 'Unknown';
+      return strength?.name || strength?.type || strength?.strength || 'Unknown';
     }
     return String(strength || 'Unknown');
   };
 
   const getVolumeTrendText = (trend: any) => {
     if (typeof trend === 'object') {
-      return trend?.name || trend?.type || 'Unknown';
+      return trend?.name || trend?.type || trend?.trend || 'Unknown';
     }
     return String(trend || 'Unknown');
   };
 
   const getVolumeTrendColor = (trend: any) => {
-    const trendStr = getVolumeTrendText(trend);
+    const trendStr = getVolumeTrendText(trend).toLowerCase();
     return trendStr.includes('above') ? 'text-green-400' : 'text-yellow-400';
   };
 
@@ -134,7 +137,7 @@ export const VolumeAnalysisPanel: React.FC<VolumeAnalysisPanelProps> = ({ symbol
                 {volumeData.volumeAnalysis?.strength && (
                   <div className={`flex items-center text-xs ${getVolumeStrengthColor(volumeData.volumeAnalysis.strength)}`}>
                     <Activity className="h-3 w-3 mr-1" />
-                    {getVolumeStrengthText(volumeData.volumeAnalysis.strength)}
+                    <span>{getVolumeStrengthText(volumeData.volumeAnalysis.strength)}</span>
                   </div>
                 )}
               </div>
@@ -145,8 +148,11 @@ export const VolumeAnalysisPanel: React.FC<VolumeAnalysisPanelProps> = ({ symbol
                 </div>
                 {volumeData.volumeTrend && (
                   <div className={`flex items-center text-xs ${getVolumeTrendColor(volumeData.volumeTrend)}`}>
-                    {getVolumeTrendText(volumeData.volumeTrend).includes('above') ? <ArrowUp className="h-3 w-3 mr-1" /> : <ArrowDown className="h-3 w-3 mr-1" />}
-                    {getVolumeTrendText(volumeData.volumeTrend)}
+                    {getVolumeTrendText(volumeData.volumeTrend).toLowerCase().includes('above') ? 
+                      <ArrowUp className="h-3 w-3 mr-1" /> : 
+                      <ArrowDown className="h-3 w-3 mr-1" />
+                    }
+                    <span>{getVolumeTrendText(volumeData.volumeTrend)}</span>
                   </div>
                 )}
               </div>
@@ -166,7 +172,9 @@ export const VolumeAnalysisPanel: React.FC<VolumeAnalysisPanelProps> = ({ symbol
                 </Badge>
               </div>
               <div className="text-xs text-slate-400">
-                {Math.abs(volumeData.priceVolumeCorrelation || 0) > 0.3 ? 'Strong correlation between price and volume movements' : 'Weak correlation - price and volume moving independently'}
+                {Math.abs(volumeData.priceVolumeCorrelation || 0) > 0.3 ? 
+                  'Strong correlation between price and volume movements' : 
+                  'Weak correlation - price and volume moving independently'}
               </div>
             </div>
 
@@ -178,15 +186,15 @@ export const VolumeAnalysisPanel: React.FC<VolumeAnalysisPanelProps> = ({ symbol
                   {volumeData.volumeSpikes.slice(0, 5).map((spike: any, index: number) => (
                     <div key={index} className="flex items-center space-x-3">
                       <div className="text-sm text-slate-300 w-20">
-                        {new Date(spike.date).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}
+                        {spike.date ? new Date(spike.date).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) : 'N/A'}
                       </div>
                       <div className="flex-1 bg-slate-700 rounded-full h-6 relative overflow-hidden">
                         <div 
                           className="h-full bg-gradient-to-r from-purple-500 to-pink-500 transition-all duration-1000"
-                          style={{ width: `${Math.min(spike.ratio * 20, 100)}%` }}
+                          style={{ width: `${Math.min((spike.ratio || 1) * 20, 100)}%` }}
                         />
                         <div className="absolute inset-0 flex items-center justify-center text-xs text-white font-medium">
-                          {formatVolume(spike.volume)}
+                          {formatVolume(spike.volume || 0)}
                         </div>
                       </div>
                       <div className="text-xs text-slate-400 w-12">
@@ -205,7 +213,7 @@ export const VolumeAnalysisPanel: React.FC<VolumeAnalysisPanelProps> = ({ symbol
             <div className="p-3 bg-slate-700/30 rounded-lg">
               <h4 className="text-white font-medium mb-2">Volume Analysis Summary</h4>
               <p className="text-sm text-slate-300">
-                {volumeData.summary}
+                {volumeData.summary || 'No analysis summary available'}
               </p>
               {volumeData.dataSources?.dataPoints && (
                 <div className="flex items-center justify-between mt-2 text-xs text-slate-400">
