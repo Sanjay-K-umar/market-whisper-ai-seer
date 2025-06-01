@@ -29,11 +29,9 @@ export const VolumeAnalysisPanel: React.FC<VolumeAnalysisPanelProps> = ({ symbol
   };
 
   const getVolumeStrengthColor = (strength: any) => {
-    const strengthStr = typeof strength === 'object' ? 
-      (strength?.name || strength?.type || strength?.strength || 'Unknown') : 
-      String(strength || 'Unknown');
+    const strengthStr = getVolumeStrengthText(strength).toLowerCase();
     
-    switch (strengthStr.toLowerCase()) {
+    switch (strengthStr) {
       case 'high':
         return 'text-green-400';
       case 'above average':
@@ -45,18 +43,22 @@ export const VolumeAnalysisPanel: React.FC<VolumeAnalysisPanelProps> = ({ symbol
     }
   };
 
-  const getVolumeStrengthText = (strength: any) => {
+  const getVolumeStrengthText = (strength: any): string => {
+    if (!strength) return 'Unknown';
+    if (typeof strength === 'string') return strength;
     if (typeof strength === 'object') {
-      return strength?.name || strength?.type || strength?.strength || 'Unknown';
+      return String(strength.name || strength.type || strength.strength || 'Unknown');
     }
-    return String(strength || 'Unknown');
+    return String(strength);
   };
 
-  const getVolumeTrendText = (trend: any) => {
+  const getVolumeTrendText = (trend: any): string => {
+    if (!trend) return 'Unknown';
+    if (typeof trend === 'string') return trend;
     if (typeof trend === 'object') {
-      return trend?.name || trend?.type || trend?.trend || 'Unknown';
+      return String(trend.name || trend.type || trend.trend || 'Unknown');
     }
-    return String(trend || 'Unknown');
+    return String(trend);
   };
 
   const getVolumeTrendColor = (trend: any) => {
