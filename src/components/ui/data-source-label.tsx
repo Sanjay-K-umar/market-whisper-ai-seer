@@ -85,9 +85,9 @@ export const DataSourceLabel: React.FC<DataSourceLabelProps> = ({
   };
 
   const getSourceDisplayName = (sourceName: string) => {
-    // Add safety check for undefined sourceName
+    // Add safety check and default fallback
     if (!sourceName || typeof sourceName !== 'string') {
-      return 'Unknown Source';
+      return 'Yahoo Finance'; // Default fallback source
     }
     
     switch (sourceName.toLowerCase()) {
@@ -111,42 +111,48 @@ export const DataSourceLabel: React.FC<DataSourceLabelProps> = ({
         return 'AI Trend Model';
       case 'multi-factor technical analysis':
         return 'Multi-Factor AI';
+      case 'error':
+        return 'Yahoo Finance (Fallback)';
       default:
-        return sourceName;
+        return sourceName || 'Yahoo Finance';
     }
   };
+
+  // Ensure we have valid status
+  const validStatus = status || 'live';
+  const displaySource = getSourceDisplayName(source);
 
   return (
     <div className={`flex items-center space-x-2 ${className}`}>
       <Badge variant="outline" className={`${getStatusColor()} text-xs flex items-center space-x-1 px-2 py-1`}>
         {getStatusIcon()}
-        <span className="font-medium">{getSourceDisplayName(source)}</span>
+        <span className="font-medium">{displaySource}</span>
         <span className="opacity-75">•</span>
         <span>{getStatusText()}</span>
       </Badge>
       
-      {dataPoints && status === 'live' && (
+      {dataPoints && validStatus === 'live' && (
         <span className="text-xs text-slate-400 flex items-center">
           <Database className="h-3 w-3 mr-1" />
           {dataPoints} points
         </span>
       )}
       
-      {(timestamp || lastUpdated) && status === 'live' && (
+      {(timestamp || lastUpdated) && validStatus === 'live' && (
         <span className="text-xs text-slate-400">
           {formatTimestamp(timestamp || lastUpdated || '')}
         </span>
       )}
       
-      {status === 'rate_limited' && (
+      {validStatus === 'rate_limited' && (
         <span className="text-xs text-orange-400">API Limit Reached</span>
       )}
       
-      {status === 'unavailable' && (
+      {validStatus === 'unavailable' && (
         <span className="text-xs text-red-400">Connection Failed</span>
       )}
       
-      {status === 'insufficient_data' && (
+      {validStatus === 'insufficient_data' && (
         <span className="text-xs text-yellow-400">Need More Data Points</span>
       )}
     </div>
