@@ -175,7 +175,7 @@ const Index = () => {
             </Tabs>
           </div>
         ) : (
-          // Stock analysis view with improved layout
+          // Stock analysis view with improved layout and enhanced chart
           <div className="grid grid-cols-12 gap-6">
             {/* Left Column - Search and Controls */}
             <div className="col-span-12 lg:col-span-3 space-y-6">
@@ -208,24 +208,25 @@ const Index = () => {
               </Card>
             </div>
 
-            {/* Main Content with larger chart */}
+            {/* Main Content with enhanced chart */}
             <div className="col-span-12 lg:col-span-9">
               <div className="space-y-6">
-                {/* Main Chart - Much Larger */}
+                {/* Main Chart - Enhanced with Adjustable Height */}
                 <div className="w-full">
                   <Card className="bg-slate-800/50 border-slate-700">
                     <CardHeader className="pb-2">
                       <CardTitle className="text-white flex items-center space-x-2">
                         <BarChart3 className="h-5 w-5 text-blue-400" />
-                        <span>Advanced Trading Chart</span>
+                        <span>Advanced Trading Chart - Adjustable Height</span>
                       </CardTitle>
                     </CardHeader>
                     <CardContent className="p-2">
                       <TradingViewAdvancedChart 
                         symbol={selectedStock} 
-                        height={850}
+                        height={900}
                         theme="dark"
                         width="100%"
+                        adjustableHeight={true}
                       />
                     </CardContent>
                   </Card>
@@ -248,7 +249,7 @@ const Index = () => {
                         <TradingViewTechnicalAnalysis 
                           symbol={selectedStock}
                           width={350}
-                          height={300}
+                          height={350}
                           theme="dark"
                         />
                       </CardContent>
@@ -264,7 +265,7 @@ const Index = () => {
                         <TradingViewFundamentals 
                           symbol={selectedStock}
                           width={350}
-                          height={300}
+                          height={350}
                           theme="dark"
                         />
                       </CardContent>
