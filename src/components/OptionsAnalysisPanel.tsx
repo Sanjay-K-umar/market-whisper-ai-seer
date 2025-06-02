@@ -14,24 +14,21 @@ interface OptionsAnalysisPanelProps {
 export const OptionsAnalysisPanel: React.FC<OptionsAnalysisPanelProps> = ({ symbol }) => {
   const { optionsData, loading, error, fetchAnalysis } = useStockAnalysis(symbol);
 
-  // Enhanced safe string conversion that handles all object types
   const safeString = (value: any): string => {
     if (value === null || value === undefined) return '';
     if (typeof value === 'string') return value;
     if (typeof value === 'number') return value.toString();
     if (typeof value === 'boolean') return value.toString();
     if (typeof value === 'object') {
-      // Handle specific object patterns that might cause rendering issues
       if (value && typeof value === 'object' && value.type && value.name && value.strength) {
-        return `${safeString(value.type)}: ${safeString(value.name)} (${safeString(value.strength)})`;
+        return `${value.type}: ${value.name} (${value.strength})`;
       }
       if (value && value.value !== undefined) {
-        return safeString(value.value);
+        return String(value.value);
       }
       if (value && value.signal) {
-        return safeString(value.signal);
+        return String(value.signal);
       }
-      // For any other object, safely stringify it
       try {
         return JSON.stringify(value);
       } catch {
@@ -73,7 +70,6 @@ export const OptionsAnalysisPanel: React.FC<OptionsAnalysisPanelProps> = ({ symb
     return 'text-yellow-400';
   };
 
-  // Safe rendering for options data that might contain objects
   const renderOptionData = (label: string, value: any, formatter?: (v: any) => string) => {
     const displayValue = formatter ? formatter(value) : safeString(value);
     return (
@@ -84,37 +80,10 @@ export const OptionsAnalysisPanel: React.FC<OptionsAnalysisPanelProps> = ({ symb
     );
   };
 
-  const renderFlowItem = (flow: any, index: number) => {
-    const type = safeString(flow?.type || 'Unknown');
-    const volume = formatVolume(flow?.volume || 0);
-    const premium = formatPrice(flow?.premium || 0);
-    const sentiment = safeString(flow?.sentiment || 'Neutral');
-    
-    return (
-      <div key={index} className="p-3 bg-slate-700/30 rounded-lg">
-        <div className="flex items-center justify-between mb-2">
-          <Badge 
-            variant="outline" 
-            className={getSentimentColor(sentiment)}
-          >
-            {type}
-          </Badge>
-          <span className={getSentimentColor(sentiment)}>
-            {sentiment}
-          </span>
-        </div>
-        <div className="grid grid-cols-2 gap-2 text-sm">
-          <div>
-            <span className="text-slate-400">Volume: </span>
-            <span className="text-white">{volume}</span>
-          </div>
-          <div>
-            <span className="text-slate-400">Premium: </span>
-            <span className="text-white">{premium}</span>
-          </div>
-        </div>
-      </div>
-    );
+  const getPutCallInterpretation = (ratio: number) => {
+    if (ratio > 1.2) return 'Bearish sentiment (high put activity)';
+    if (ratio < 0.8) return 'Bullish sentiment (high call activity)';
+    return 'Neutral sentiment';
   };
 
   return (
@@ -158,6 +127,7 @@ export const OptionsAnalysisPanel: React.FC<OptionsAnalysisPanelProps> = ({ symb
           <div className="text-center text-slate-400 py-8">
             <AlertTriangle className="h-12 w-12 mx-auto mb-4 text-yellow-400" />
             <p className="text-yellow-400">{safeString(optionsData.error)}</p>
+            <p className="text-sm text-slate-500">Options data may not be available for this symbol</p>
             <Button variant="outline" onClick={handleRefresh} className="mt-4">
               Retry
             </Button>
@@ -165,39 +135,73 @@ export const OptionsAnalysisPanel: React.FC<OptionsAnalysisPanelProps> = ({ symb
         ) : optionsData ? (
           <div className="space-y-6">
             {/* Put/Call Ratio */}
-            {optionsData.putCallRatio && (
-              <div className="p-3 bg-slate-700/50 rounded-lg">
-                <h4 className="text-white font-medium mb-2">Put/Call Ratio</h4>
-                <div className="text-2xl font-bold text-white mb-2">
-                  {safeNumber(optionsData.putCallRatio).toFixed(2)}
-                </div>
-                <div className="text-sm text-slate-300">
-                  {safeString(optionsData.putCallInterpretation || 'Market sentiment indicator')}
-                </div>
+            <div className="p-4 bg-gradient-to-r from-purple-600/20 to-pink-600/20 rounded-lg border border-purple-500/30">
+              <h4 className="text-white font-medium mb-2">Put/Call Ratio</h4>
+              <div className="text-2xl font-bold text-white mb-2">
+                {safeNumber(optionsData.putCallRatio || 0).toFixed(2)}
               </div>
-            )}
-
-            {/* Options Flow */}
-            {optionsData.flow && Array.isArray(optionsData.flow) && optionsData.flow.length > 0 && (
-              <div className="space-y-3">
-                <h4 className="text-white font-medium">Recent Options Flow</h4>
-                <div className="space-y-2">
-                  {optionsData.flow.slice(0, 5).map((flow: any, index: number) => 
-                    renderFlowItem(flow, index)
-                  )}
-                </div>
+              <div className="text-sm text-slate-300">
+                {getPutCallInterpretation(safeNumber(optionsData.putCallRatio || 1))}
               </div>
-            )}
+            </div>
 
             {/* Key Metrics */}
-            {optionsData.metrics && (
+            <div className="space-y-3">
+              <h4 className="text-white font-medium">Key Metrics</h4>
+              <div className="space-y-2">
+                {renderOptionData('Current Price', optionsData.currentPrice, formatPrice)}
+                {renderOptionData('Total Call Volume', optionsData.totalCallVolume, formatVolume)}
+                {renderOptionData('Total Put Volume', optionsData.totalPutVolume, formatVolume)}
+                {renderOptionData('Call Open Interest', optionsData.totalCallOI, formatVolume)}
+                {renderOptionData('Put Open Interest', optionsData.totalPutOI, formatVolume)}
+                {renderOptionData('Implied Volatility', optionsData.impliedVolatility, (v) => `${(safeNumber(v) * 100).toFixed(1)}%`)}
+              </div>
+            </div>
+
+            {/* Most Active Calls */}
+            {optionsData.calls && Array.isArray(optionsData.calls) && optionsData.calls.length > 0 && (
               <div className="space-y-3">
-                <h4 className="text-white font-medium">Key Metrics</h4>
+                <h4 className="text-white font-medium">Most Active Calls</h4>
                 <div className="space-y-2">
-                  {renderOptionData('Total Volume', optionsData.metrics.totalVolume, formatVolume)}
-                  {renderOptionData('Call Volume', optionsData.metrics.callVolume, formatVolume)}
-                  {renderOptionData('Put Volume', optionsData.metrics.putVolume, formatVolume)}
-                  {renderOptionData('Implied Volatility', optionsData.metrics.impliedVolatility, (v) => `${safeNumber(v).toFixed(2)}%`)}
+                  {optionsData.calls.slice(0, 3).map((call: any, index: number) => (
+                    <div key={index} className="p-3 bg-slate-700/30 rounded-lg">
+                      <div className="flex justify-between items-center">
+                        <span className="text-green-400 font-medium">
+                          ${safeNumber(call.strike).toFixed(2)} Call
+                        </span>
+                        <span className="text-white">
+                          {formatPrice(call.lastPrice)}
+                        </span>
+                      </div>
+                      <div className="text-xs text-slate-400 mt-1">
+                        Vol: {formatVolume(call.volume)} | OI: {formatVolume(call.openInterest)}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {/* Most Active Puts */}
+            {optionsData.puts && Array.isArray(optionsData.puts) && optionsData.puts.length > 0 && (
+              <div className="space-y-3">
+                <h4 className="text-white font-medium">Most Active Puts</h4>
+                <div className="space-y-2">
+                  {optionsData.puts.slice(0, 3).map((put: any, index: number) => (
+                    <div key={index} className="p-3 bg-slate-700/30 rounded-lg">
+                      <div className="flex justify-between items-center">
+                        <span className="text-red-400 font-medium">
+                          ${safeNumber(put.strike).toFixed(2)} Put
+                        </span>
+                        <span className="text-white">
+                          {formatPrice(put.lastPrice)}
+                        </span>
+                      </div>
+                      <div className="text-xs text-slate-400 mt-1">
+                        Vol: {formatVolume(put.volume)} | OI: {formatVolume(put.openInterest)}
+                      </div>
+                    </div>
+                  ))}
                 </div>
               </div>
             )}
@@ -214,7 +218,7 @@ export const OptionsAnalysisPanel: React.FC<OptionsAnalysisPanelProps> = ({ symb
           <div className="text-center text-slate-400 py-8">
             <DollarSign className="h-12 w-12 mx-auto mb-4 opacity-50" />
             <p>No options analysis data available</p>
-            <p className="text-sm">Click refresh to load data</p>
+            <p className="text-sm">Options data may not be available for this symbol</p>
           </div>
         )}
       </CardContent>

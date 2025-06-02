@@ -4,7 +4,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
-import { TrendingUp, TrendingDown, BarChart, RefreshCw, AlertTriangle } from 'lucide-react';
+import { TrendingUp, TrendingDown, BarChart, RefreshCw, AlertTriangle, DollarSign } from 'lucide-react';
 import { useStockAnalysis } from '@/hooks/useStockAnalysis';
 
 interface TechnicalAnalysisPanelProps {
@@ -14,24 +14,21 @@ interface TechnicalAnalysisPanelProps {
 export const TechnicalAnalysisPanel: React.FC<TechnicalAnalysisPanelProps> = ({ symbol }) => {
   const { technicalData, loading, error, fetchAnalysis } = useStockAnalysis(symbol);
 
-  // Enhanced safe string conversion that handles all object types
   const safeString = (value: any): string => {
     if (value === null || value === undefined) return '';
     if (typeof value === 'string') return value;
     if (typeof value === 'number') return value.toString();
     if (typeof value === 'boolean') return value.toString();
     if (typeof value === 'object') {
-      // Handle specific object patterns that might cause rendering issues
       if (value && typeof value === 'object' && value.type && value.name && value.strength) {
-        return `${safeString(value.type)}: ${safeString(value.name)} (${safeString(value.strength)})`;
+        return `${value.type}: ${value.name} (${value.strength})`;
       }
       if (value && value.value !== undefined) {
-        return safeString(value.value);
+        return String(value.value);
       }
       if (value && value.signal) {
-        return safeString(value.signal);
+        return String(value.signal);
       }
-      // For any other object, safely stringify it
       try {
         return JSON.stringify(value);
       } catch {
@@ -57,14 +54,24 @@ export const TechnicalAnalysisPanel: React.FC<TechnicalAnalysisPanelProps> = ({ 
     return 'text-yellow-400';
   };
 
+  const formatPrice = (price: any) => {
+    const num = safeNumber(price);
+    return `$${num.toFixed(2)}`;
+  };
+
   const formatPercentage = (value: any) => {
     const num = safeNumber(value);
     return `${num.toFixed(2)}%`;
   };
 
-  // Safe rendering for indicators that might be objects
-  const renderIndicator = (label: string, value: any, isPercentage: boolean = false) => {
-    const displayValue = isPercentage ? formatPercentage(value) : safeString(value);
+  const renderIndicator = (label: string, value: any, isPercentage: boolean = false, isPrice: boolean = false) => {
+    let displayValue = safeString(value);
+    if (isPrice) {
+      displayValue = formatPrice(value);
+    } else if (isPercentage) {
+      displayValue = formatPercentage(value);
+    }
+    
     return (
       <div className="flex justify-between items-center">
         <span className="text-slate-400">{label}</span>
@@ -131,6 +138,29 @@ export const TechnicalAnalysisPanel: React.FC<TechnicalAnalysisPanelProps> = ({ 
           </div>
         ) : technicalData ? (
           <div className="space-y-6">
+            {/* Current Price Display */}
+            {technicalData.currentPrice && (
+              <div className="p-4 bg-gradient-to-r from-blue-600/20 to-purple-600/20 rounded-lg border border-blue-500/30">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center space-x-2">
+                    <DollarSign className="h-5 w-5 text-blue-400" />
+                    <span className="text-slate-300">Current Price</span>
+                  </div>
+                  <div className="text-right">
+                    <div className="text-2xl font-bold text-white">
+                      {formatPrice(technicalData.currentPrice)}
+                    </div>
+                    {technicalData.priceChangePercent && (
+                      <div className={`text-sm flex items-center ${technicalData.priceChangePercent >= 0 ? 'text-green-400' : 'text-red-400'}`}>
+                        {technicalData.priceChangePercent >= 0 ? <TrendingUp className="h-3 w-3 mr-1" /> : <TrendingDown className="h-3 w-3 mr-1" />}
+                        {formatPercentage(technicalData.priceChangePercent)}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              </div>
+            )}
+
             {/* Technical Indicators */}
             {technicalData.indicators && (
               <div className="space-y-3">
@@ -139,45 +169,18 @@ export const TechnicalAnalysisPanel: React.FC<TechnicalAnalysisPanelProps> = ({ 
                   <div className="space-y-2">
                     {renderIndicator('RSI', technicalData.indicators.rsi)}
                     {renderIndicator('MACD', technicalData.indicators.macd)}
-                    {renderIndicator('SMA 20', technicalData.indicators.sma20)}
+                    {renderIndicator('SMA 20', technicalData.indicators.sma20, false, true)}
                   </div>
                   <div className="space-y-2">
                     {renderIndicator('Volume Ratio', technicalData.indicators.volumeRatio)}
                     {renderIndicator('Price Change', technicalData.indicators.priceChange, true)}
-                    {renderIndicator('Current Price', technicalData.indicators.currentPrice)}
+                    {renderIndicator('Trend', technicalData.trend)}
                   </div>
                 </div>
               </div>
             )}
 
-            {/* Overall Signal */}
-            {technicalData.overallSignal && (
-              <div className="p-4 bg-slate-700/30 rounded-lg">
-                <div className="flex items-center justify-between mb-2">
-                  <span className="text-white font-medium">Overall Signal</span>
-                  <Badge 
-                    variant="outline" 
-                    className={`${getSignalColor(technicalData.overallSignal)} border-current`}
-                  >
-                    {safeString(technicalData.overallSignal)}
-                  </Badge>
-                </div>
-                {technicalData.confidence && (
-                  <div className="mb-2">
-                    <div className="flex justify-between text-sm mb-1">
-                      <span className="text-slate-400">Confidence</span>
-                      <span className="text-white">{formatPercentage(technicalData.confidence)}</span>
-                    </div>
-                    <Progress value={safeNumber(technicalData.confidence)} className="h-2" />
-                  </div>
-                )}
-                {technicalData.summary && (
-                  <p className="text-sm text-slate-300">{safeString(technicalData.summary)}</p>
-                )}
-              </div>
-            )}
-
-            {/* Signals */}
+            {/* Technical Signals */}
             {technicalData.signals && Array.isArray(technicalData.signals) && technicalData.signals.length > 0 && (
               <div className="space-y-3">
                 <h4 className="text-white font-medium">Technical Signals</h4>
@@ -186,6 +189,16 @@ export const TechnicalAnalysisPanel: React.FC<TechnicalAnalysisPanelProps> = ({ 
                     renderSignal(signal, index)
                   )}
                 </div>
+              </div>
+            )}
+
+            {/* Summary */}
+            {technicalData.summary && (
+              <div className="p-3 bg-slate-700/30 rounded-lg">
+                <h4 className="text-white font-medium mb-2">Analysis Summary</h4>
+                <p className="text-sm text-slate-300">
+                  {safeString(technicalData.summary)}
+                </p>
               </div>
             )}
           </div>

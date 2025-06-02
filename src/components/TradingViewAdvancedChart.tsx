@@ -55,8 +55,8 @@ export const TradingViewAdvancedChart: React.FC<TradingViewAdvancedChartProps> =
     script.async = true;
     scriptRef.current = script;
     
-    // Try with exchange prefix first, then fallback to plain symbol
-    let tvSymbol = symbol.toUpperCase();
+    // Ensure symbol is a string and format properly
+    let tvSymbol = String(symbol).toUpperCase();
     if (!tvSymbol.includes(':')) {
       tvSymbol = `${exchange}:${tvSymbol}`;
     }
@@ -103,6 +103,14 @@ export const TradingViewAdvancedChart: React.FC<TradingViewAdvancedChartProps> =
       }
     };
   }, [symbol, width, height, theme, interval, exchange]);
+
+  if (!symbol) {
+    return (
+      <div className="bg-slate-800 rounded-lg border border-slate-700 flex items-center justify-center" style={{ height: typeof height === 'number' ? `${height}px` : String(height) }}>
+        <p className="text-slate-400">No symbol selected</p>
+      </div>
+    );
+  }
 
   return (
     <div className="tradingview-widget-container bg-slate-800 rounded-lg overflow-hidden border border-slate-700">
