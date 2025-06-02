@@ -271,7 +271,7 @@ const Index = () => {
 const AIAnalysisPanel = ({ symbol }: { symbol: string }) => {
   const { technicalData, sentimentData, optionsData, volumeData, loading } = useStockAnalysis(symbol);
   
-  // Safe string conversion helper
+  // Enhanced safe string conversion helper that handles nested objects
   const safeString = (value: any): string => {
     if (value === null || value === undefined) return '';
     if (typeof value === 'string') return value;
@@ -279,10 +279,15 @@ const AIAnalysisPanel = ({ symbol }: { symbol: string }) => {
     if (typeof value === 'boolean') return value.toString();
     if (typeof value === 'object') {
       // Handle specific object patterns that might cause rendering issues
-      if (value.type && value.name && value.strength) {
-        return `${value.type}: ${value.name} (${value.strength})`;
+      if (value && typeof value === 'object' && value.type && value.name && value.strength) {
+        return `${safeString(value.type)}: ${safeString(value.name)} (${safeString(value.strength)})`;
       }
-      return JSON.stringify(value);
+      // For any other object, safely stringify it
+      try {
+        return JSON.stringify(value);
+      } catch {
+        return '[Object]';
+      }
     }
     return String(value);
   };

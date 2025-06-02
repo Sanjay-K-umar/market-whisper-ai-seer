@@ -31,6 +31,27 @@ export const NewsCatalystTracker: React.FC<NewsCatalystTrackerProps> = ({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  // Safe string conversion helper
+  const safeString = (value: any): string => {
+    if (value === null || value === undefined) return '';
+    if (typeof value === 'string') return value;
+    if (typeof value === 'number') return value.toString();
+    if (typeof value === 'boolean') return value.toString();
+    if (typeof value === 'object') {
+      // Handle specific object patterns that might cause rendering issues
+      if (value && typeof value === 'object' && value.type && value.name && value.strength) {
+        return `${safeString(value.type)}: ${safeString(value.name)} (${safeString(value.strength)})`;
+      }
+      // For any other object, safely stringify it
+      try {
+        return JSON.stringify(value);
+      } catch {
+        return '[Object]';
+      }
+    }
+    return String(value);
+  };
+
   const catalystKeywords = {
     high: [
       'pdufa', 'pdufa date', 'fda approval', 'fda decision',
@@ -165,7 +186,7 @@ export const NewsCatalystTracker: React.FC<NewsCatalystTrackerProps> = ({
       const processedCatalysts: CatalystEvent[] = [];
       
       mockNewsData.forEach((article, index) => {
-        const fullText = `${article.title} ${article.description}`;
+        const fullText = `${safeString(article.title)} ${safeString(article.description)}`;
         const extractedDate = extractDateFromText(fullText);
         const isUpcoming = extractedDate ? extractedDate > new Date() : false;
         
@@ -174,12 +195,12 @@ export const NewsCatalystTracker: React.FC<NewsCatalystTrackerProps> = ({
         if (isUpcoming || importance !== 'low') {
           processedCatalysts.push({
             id: `catalyst-${index}`,
-            title: article.title,
-            date: extractedDate ? extractedDate.toISOString().split('T')[0] : article.publishedAt,
-            description: article.description,
+            title: safeString(article.title),
+            date: extractedDate ? extractedDate.toISOString().split('T')[0] : safeString(article.publishedAt),
+            description: safeString(article.description),
             importance,
             type: getCatalystType(fullText),
-            source: article.source,
+            source: safeString(article.source),
             confidence: isUpcoming ? 0.8 : 0.6,
             isUpcoming
           });
@@ -232,6 +253,63 @@ export const NewsCatalystTracker: React.FC<NewsCatalystTrackerProps> = ({
     }
   };
 
+  const renderCatalyst = (catalyst: CatalystEvent) => {
+    return (
+      <div 
+        key={catalyst.id} 
+        className={`border rounded-lg p-4 ${catalyst.isUpcoming ? 'border-blue-500/30 bg-blue-500/5' : 'border-slate-600'}`}
+      >
+        <div className="flex items-start justify-between mb-2">
+          <div className="flex items-center space-x-2">
+            <span className="text-lg">{getTypeIcon(catalyst.type)}</span>
+            <Badge 
+              variant="outline" 
+              className={`text-xs ${getImportanceColor(catalyst.importance)}`}
+            >
+              {catalyst.importance.toUpperCase()}
+            </Badge>
+            {catalyst.isUpcoming && (
+              <Badge variant="outline" className="text-xs border-green-500/30 text-green-400">
+                UPCOMING
+              </Badge>
+            )}
+          </div>
+          <div className="text-xs text-slate-400">
+            {new Date(catalyst.date).toLocaleDateString()}
+          </div>
+        </div>
+        
+        <h4 className="text-white font-medium text-sm mb-2 line-clamp-2">
+          {catalyst.title}
+        </h4>
+        
+        <p className="text-slate-300 text-xs mb-3 line-clamp-2">
+          {catalyst.description}
+        </p>
+        
+        <div className="flex items-center justify-between text-xs">
+          <div className="flex items-center space-x-2">
+            <span className="text-slate-500">Source: {catalyst.source}</span>
+            <span className="text-slate-500">•</span>
+            <span className="text-slate-500">
+              Confidence: {(catalyst.confidence * 100).toFixed(0)}%
+            </span>
+          </div>
+          {catalyst.url && (
+            <a 
+              href={catalyst.url} 
+              target="_blank" 
+              rel="noopener noreferrer"
+              className="text-blue-400 hover:text-blue-300 flex items-center space-x-1"
+            >
+              <ExternalLink className="h-3 w-3" />
+            </a>
+          )}
+        </div>
+      </div>
+    );
+  };
+
   return (
     <Card className="bg-slate-800/50 border-slate-700">
       <CardHeader>
@@ -274,60 +352,7 @@ export const NewsCatalystTracker: React.FC<NewsCatalystTrackerProps> = ({
           </div>
         ) : catalysts.length > 0 ? (
           <div className="space-y-4">
-            {catalysts.map((catalyst) => (
-              <div 
-                key={catalyst.id} 
-                className={`border rounded-lg p-4 ${catalyst.isUpcoming ? 'border-blue-500/30 bg-blue-500/5' : 'border-slate-600'}`}
-              >
-                <div className="flex items-start justify-between mb-2">
-                  <div className="flex items-center space-x-2">
-                    <span className="text-lg">{getTypeIcon(catalyst.type)}</span>
-                    <Badge 
-                      variant="outline" 
-                      className={`text-xs ${getImportanceColor(catalyst.importance)}`}
-                    >
-                      {catalyst.importance.toUpperCase()}
-                    </Badge>
-                    {catalyst.isUpcoming && (
-                      <Badge variant="outline" className="text-xs border-green-500/30 text-green-400">
-                        UPCOMING
-                      </Badge>
-                    )}
-                  </div>
-                  <div className="text-xs text-slate-400">
-                    {new Date(catalyst.date).toLocaleDateString()}
-                  </div>
-                </div>
-                
-                <h4 className="text-white font-medium text-sm mb-2 line-clamp-2">
-                  {catalyst.title}
-                </h4>
-                
-                <p className="text-slate-300 text-xs mb-3 line-clamp-2">
-                  {catalyst.description}
-                </p>
-                
-                <div className="flex items-center justify-between text-xs">
-                  <div className="flex items-center space-x-2">
-                    <span className="text-slate-500">Source: {catalyst.source}</span>
-                    <span className="text-slate-500">•</span>
-                    <span className="text-slate-500">
-                      Confidence: {(catalyst.confidence * 100).toFixed(0)}%
-                    </span>
-                  </div>
-                  {catalyst.url && (
-                    <a 
-                      href={catalyst.url} 
-                      target="_blank" 
-                      rel="noopener noreferrer"
-                      className="text-blue-400 hover:text-blue-300 flex items-center space-x-1"
-                    >
-                      <ExternalLink className="h-3 w-3" />
-                    </a>
-                  )}
-                </div>
-              </div>
-            ))}
+            {catalysts.map(renderCatalyst)}
           </div>
         ) : (
           <div className="text-center text-slate-400 py-8">

@@ -24,13 +24,18 @@ export const NewsAnalysisPanel: React.FC<NewsAnalysisPanelProps> = ({
     if (typeof value === 'boolean') return value.toString();
     if (typeof value === 'object') {
       // Handle specific object patterns that might cause rendering issues
-      if (value.type && value.name && value.strength) {
-        return `${value.type}: ${value.name} (${value.strength})`;
+      if (value && typeof value === 'object' && value.type && value.name && value.strength) {
+        return `${safeString(value.type)}: ${safeString(value.name)} (${safeString(value.strength)})`;
       }
-      if (value.headline || value.title) {
-        return value.headline || value.title;
+      if (value && (value.headline || value.title)) {
+        return safeString(value.headline || value.title);
       }
-      return JSON.stringify(value);
+      // For any other object, safely stringify it
+      try {
+        return JSON.stringify(value);
+      } catch {
+        return '[Object]';
+      }
     }
     return String(value);
   };
@@ -77,6 +82,51 @@ export const NewsAnalysisPanel: React.FC<NewsAnalysisPanelProps> = ({
     const sentimentStr = safeString(sentiment);
     if (typeof sentimentStr === 'string') return sentimentStr.charAt(0).toUpperCase() + sentimentStr.slice(1);
     return 'Neutral';
+  };
+
+  // Safe rendering for articles
+  const renderArticle = (article: any, index: number) => {
+    const headline = safeString(article?.headline || article?.title || 'News Article');
+    const source = safeString(article?.source || 'Unknown');
+    const url = safeString(article?.url || '');
+    const sentiment = article?.sentiment;
+    const publishedAt = article?.publishedAt;
+
+    return (
+      <div key={index} className="border border-slate-700 rounded-lg p-3 hover:bg-slate-700/20 transition-colors">
+        <div className="flex items-start justify-between mb-2">
+          <h5 className="text-white font-medium text-sm leading-tight flex-1 line-clamp-2">
+            {headline}
+          </h5>
+          <div className={`ml-2 flex-shrink-0 ${getSentimentColor(sentiment)}`}>
+            {getSentimentIcon(sentiment)}
+          </div>
+        </div>
+        <div className="flex items-center justify-between text-xs">
+          <div className="flex items-center space-x-2">
+            <span className="text-slate-500">{source}</span>
+            {url && (
+              <a 
+                href={url} 
+                target="_blank" 
+                rel="noopener noreferrer"
+                className="text-blue-400 hover:text-blue-300 flex items-center space-x-1"
+              >
+                <ExternalLink className="h-3 w-3" />
+              </a>
+            )}
+          </div>
+          <div className="flex items-center space-x-2">
+            <span className={getSentimentColor(sentiment)}>
+              {getSentimentText(sentiment)}
+            </span>
+            <span className="text-slate-500">
+              {formatDate(publishedAt)}
+            </span>
+          </div>
+        </div>
+      </div>
+    );
   };
 
   return (
@@ -166,41 +216,9 @@ export const NewsAnalysisPanel: React.FC<NewsAnalysisPanelProps> = ({
             {sentimentData.articles && Array.isArray(sentimentData.articles) && sentimentData.articles.length > 0 && (
               <div className="space-y-3">
                 <h4 className="text-white font-medium">Recent News Articles</h4>
-                {sentimentData.articles.slice(0, detailed ? 10 : 5).map((article: any, index: number) => (
-                  <div key={index} className="border border-slate-700 rounded-lg p-3 hover:bg-slate-700/20 transition-colors">
-                    <div className="flex items-start justify-between mb-2">
-                      <h5 className="text-white font-medium text-sm leading-tight flex-1 line-clamp-2">
-                        {safeString(article.headline || article.title) || 'News Article'}
-                      </h5>
-                      <div className={`ml-2 flex-shrink-0 ${getSentimentColor(article.sentiment)}`}>
-                        {getSentimentIcon(article.sentiment)}
-                      </div>
-                    </div>
-                    <div className="flex items-center justify-between text-xs">
-                      <div className="flex items-center space-x-2">
-                        <span className="text-slate-500">{safeString(article.source) || 'Unknown'}</span>
-                        {article.url && (
-                          <a 
-                            href={safeString(article.url)} 
-                            target="_blank" 
-                            rel="noopener noreferrer"
-                            className="text-blue-400 hover:text-blue-300 flex items-center space-x-1"
-                          >
-                            <ExternalLink className="h-3 w-3" />
-                          </a>
-                        )}
-                      </div>
-                      <div className="flex items-center space-x-2">
-                        <span className={getSentimentColor(article.sentiment)}>
-                          {getSentimentText(article.sentiment)}
-                        </span>
-                        <span className="text-slate-500">
-                          {formatDate(article.publishedAt)}
-                        </span>
-                      </div>
-                    </div>
-                  </div>
-                ))}
+                {sentimentData.articles.slice(0, detailed ? 10 : 5).map((article: any, index: number) => 
+                  renderArticle(article, index)
+                )}
               </div>
             )}
           </div>
