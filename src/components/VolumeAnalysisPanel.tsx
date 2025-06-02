@@ -3,7 +3,7 @@ import React from 'react';
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { BarChart3, ArrowUp, ArrowDown, RefreshCw, AlertTriangle, Activity } from 'lucide-react';
+import { BarChart3, RefreshCw, AlertTriangle, Activity } from 'lucide-react';
 import { useStockAnalysis } from '@/hooks/useStockAnalysis';
 
 interface VolumeAnalysisPanelProps {
@@ -13,19 +13,26 @@ interface VolumeAnalysisPanelProps {
 export const VolumeAnalysisPanel: React.FC<VolumeAnalysisPanelProps> = ({ symbol }) => {
   const { volumeData, loading, error, fetchAnalysis } = useStockAnalysis(symbol);
 
-  const formatVolume = (volume: number) => {
-    if (!volume || isNaN(volume)) return '0';
-    if (volume >= 1000000000) {
-      return `${(volume / 1000000000).toFixed(1)}B`;
+  const formatVolume = (volume: any) => {
+    const numVolume = Number(volume);
+    if (!numVolume || isNaN(numVolume)) return '0';
+    if (numVolume >= 1000000000) {
+      return `${(numVolume / 1000000000).toFixed(1)}B`;
     }
-    if (volume >= 1000000) {
-      return `${(volume / 1000000).toFixed(1)}M`;
+    if (numVolume >= 1000000) {
+      return `${(numVolume / 1000000).toFixed(1)}M`;
     }
-    return `${(volume / 1000).toFixed(0)}K`;
+    return `${(numVolume / 1000).toFixed(0)}K`;
   };
 
   const handleRefresh = () => {
     fetchAnalysis('volume', true);
+  };
+
+  const safeString = (value: any): string => {
+    if (value === null || value === undefined) return '';
+    if (typeof value === 'object') return JSON.stringify(value);
+    return String(value);
   };
 
   return (
@@ -60,7 +67,7 @@ export const VolumeAnalysisPanel: React.FC<VolumeAnalysisPanelProps> = ({ symbol
           <div className="text-center text-slate-400 py-8">
             <AlertTriangle className="h-12 w-12 mx-auto mb-4 text-red-400" />
             <p className="text-red-400">Error loading volume data</p>
-            <p className="text-sm text-slate-500">{error}</p>
+            <p className="text-sm text-slate-500">{safeString(error)}</p>
             <Button variant="outline" onClick={handleRefresh} className="mt-4">
               Retry
             </Button>
@@ -68,7 +75,7 @@ export const VolumeAnalysisPanel: React.FC<VolumeAnalysisPanelProps> = ({ symbol
         ) : volumeData?.error ? (
           <div className="text-center text-slate-400 py-8">
             <AlertTriangle className="h-12 w-12 mx-auto mb-4 text-yellow-400" />
-            <p className="text-yellow-400">{volumeData.error}</p>
+            <p className="text-yellow-400">{safeString(volumeData.error)}</p>
             <Button variant="outline" onClick={handleRefresh} className="mt-4">
               Retry
             </Button>
@@ -80,7 +87,7 @@ export const VolumeAnalysisPanel: React.FC<VolumeAnalysisPanelProps> = ({ symbol
               <div className="p-3 bg-slate-700/50 rounded-lg">
                 <div className="text-sm text-slate-400">Current Volume</div>
                 <div className="text-lg font-bold text-white">
-                  {formatVolume(volumeData.currentVolume || 0)}
+                  {formatVolume(volumeData.currentVolume)}
                 </div>
                 <div className="flex items-center text-xs text-blue-400">
                   <Activity className="h-3 w-3 mr-1" />
@@ -90,48 +97,19 @@ export const VolumeAnalysisPanel: React.FC<VolumeAnalysisPanelProps> = ({ symbol
               <div className="p-3 bg-slate-700/50 rounded-lg">
                 <div className="text-sm text-slate-400">vs Average</div>
                 <div className="text-lg font-bold text-white">
-                  {formatVolume(volumeData.averageVolume || 0)}
+                  {formatVolume(volumeData.averageVolume)}
                 </div>
                 <div className="flex items-center text-xs text-green-400">
-                  <ArrowUp className="h-3 w-3 mr-1" />
                   <span>Normal</span>
                 </div>
               </div>
             </div>
 
-            {/* Volume Spikes */}
-            {volumeData.volumeSpikes && volumeData.volumeSpikes.length > 0 && (
-              <div>
-                <h4 className="text-white font-medium mb-3">Recent Volume Spikes</h4>
-                <div className="space-y-2">
-                  {volumeData.volumeSpikes.slice(0, 5).map((spike: any, index: number) => (
-                    <div key={index} className="flex items-center space-x-3">
-                      <div className="text-sm text-slate-300 w-20">
-                        {spike.date ? new Date(spike.date).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) : 'Recent'}
-                      </div>
-                      <div className="flex-1 bg-slate-700 rounded-full h-6 relative overflow-hidden">
-                        <div 
-                          className="h-full bg-gradient-to-r from-purple-500 to-pink-500 transition-all duration-1000"
-                          style={{ width: `${Math.min((spike.ratio || 1) * 20, 100)}%` }}
-                        />
-                        <div className="absolute inset-0 flex items-center justify-center text-xs text-white font-medium">
-                          {formatVolume(spike.volume || 0)}
-                        </div>
-                      </div>
-                      <div className="text-xs text-slate-400 w-12">
-                        {spike.ratio ? `${spike.ratio.toFixed(1)}x` : '1.0x'}
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            )}
-
             {/* Analysis Summary */}
             <div className="p-3 bg-slate-700/30 rounded-lg">
               <h4 className="text-white font-medium mb-2">Volume Analysis Summary</h4>
               <p className="text-sm text-slate-300">
-                {volumeData.summary || 'Volume analysis shows normal trading activity patterns'}
+                {safeString(volumeData.summary) || 'Volume analysis shows normal trading activity patterns'}
               </p>
             </div>
           </div>

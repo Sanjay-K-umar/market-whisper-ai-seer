@@ -17,10 +17,16 @@ export const NewsAnalysisPanel: React.FC<NewsAnalysisPanelProps> = ({
 }) => {
   const { sentimentData, loading, error, fetchAnalysis } = useStockAnalysis(symbol);
 
+  const safeString = (value: any): string => {
+    if (value === null || value === undefined) return '';
+    if (typeof value === 'object') return JSON.stringify(value);
+    return String(value);
+  };
+
   const getSentimentColor = (sentiment: any) => {
     if (!sentiment) return 'text-slate-400';
     
-    const sentimentStr = String(sentiment).toLowerCase();
+    const sentimentStr = safeString(sentiment).toLowerCase();
     if (sentimentStr.includes('positive') || sentimentStr === 'bullish') return 'text-green-400';
     if (sentimentStr.includes('negative') || sentimentStr === 'bearish') return 'text-red-400';
     return 'text-yellow-400';
@@ -29,7 +35,7 @@ export const NewsAnalysisPanel: React.FC<NewsAnalysisPanelProps> = ({
   const getSentimentIcon = (sentiment: any) => {
     if (!sentiment) return <Calendar className="h-4 w-4" />;
     
-    const sentimentStr = String(sentiment).toLowerCase();
+    const sentimentStr = safeString(sentiment).toLowerCase();
     if (sentimentStr.includes('positive') || sentimentStr === 'bullish') return <TrendingUp className="h-4 w-4" />;
     if (sentimentStr.includes('negative') || sentimentStr === 'bearish') return <TrendingDown className="h-4 w-4" />;
     return <Calendar className="h-4 w-4" />;
@@ -40,8 +46,9 @@ export const NewsAnalysisPanel: React.FC<NewsAnalysisPanelProps> = ({
   };
 
   const formatSentimentScore = (score: any) => {
-    if (!score || isNaN(Number(score))) return 'N/A';
-    return `${(Number(score) * 100).toFixed(0)}%`;
+    const numScore = Number(score);
+    if (!score || isNaN(numScore)) return 'N/A';
+    return `${(numScore * 100).toFixed(0)}%`;
   };
 
   const formatDate = (dateStr: any) => {
@@ -55,7 +62,8 @@ export const NewsAnalysisPanel: React.FC<NewsAnalysisPanelProps> = ({
 
   const getSentimentText = (sentiment: any) => {
     if (!sentiment) return 'Neutral';
-    if (typeof sentiment === 'string') return sentiment.charAt(0).toUpperCase() + sentiment.slice(1);
+    const sentimentStr = safeString(sentiment);
+    if (typeof sentimentStr === 'string') return sentimentStr.charAt(0).toUpperCase() + sentimentStr.slice(1);
     return 'Neutral';
   };
 
@@ -99,7 +107,7 @@ export const NewsAnalysisPanel: React.FC<NewsAnalysisPanelProps> = ({
           <div className="text-center text-slate-400 py-8">
             <AlertTriangle className="h-12 w-12 mx-auto mb-4 text-red-400" />
             <p className="text-red-400">Error loading news data</p>
-            <p className="text-sm text-slate-500">{error}</p>
+            <p className="text-sm text-slate-500">{safeString(error)}</p>
             <Button variant="outline" onClick={handleRefresh} className="mt-4">
               Retry
             </Button>
@@ -107,7 +115,7 @@ export const NewsAnalysisPanel: React.FC<NewsAnalysisPanelProps> = ({
         ) : sentimentData?.error ? (
           <div className="text-center text-slate-400 py-8">
             <AlertTriangle className="h-12 w-12 mx-auto mb-4 text-yellow-400" />
-            <p className="text-yellow-400 mb-4">{sentimentData.error}</p>
+            <p className="text-yellow-400 mb-4">{safeString(sentimentData.error)}</p>
             <div className="bg-slate-700/30 rounded-lg p-4 mb-4">
               <h4 className="text-white font-medium mb-2">Limited News Analysis</h4>
               <p className="text-sm text-slate-300 mb-3">
@@ -138,19 +146,19 @@ export const NewsAnalysisPanel: React.FC<NewsAnalysisPanelProps> = ({
                 </div>
               )}
               {sentimentData.summary && (
-                <p className="text-sm text-slate-300 mt-2">{sentimentData.summary}</p>
+                <p className="text-sm text-slate-300 mt-2">{safeString(sentimentData.summary)}</p>
               )}
             </div>
 
             {/* Recent Articles */}
-            {sentimentData.articles && sentimentData.articles.length > 0 && (
+            {sentimentData.articles && Array.isArray(sentimentData.articles) && sentimentData.articles.length > 0 && (
               <div className="space-y-3">
                 <h4 className="text-white font-medium">Recent News Articles</h4>
                 {sentimentData.articles.slice(0, detailed ? 10 : 5).map((article: any, index: number) => (
                   <div key={index} className="border border-slate-700 rounded-lg p-3 hover:bg-slate-700/20 transition-colors">
                     <div className="flex items-start justify-between mb-2">
                       <h5 className="text-white font-medium text-sm leading-tight flex-1 line-clamp-2">
-                        {article.headline || article.title || 'News Article'}
+                        {safeString(article.headline || article.title) || 'News Article'}
                       </h5>
                       <div className={`ml-2 flex-shrink-0 ${getSentimentColor(article.sentiment)}`}>
                         {getSentimentIcon(article.sentiment)}
@@ -158,10 +166,10 @@ export const NewsAnalysisPanel: React.FC<NewsAnalysisPanelProps> = ({
                     </div>
                     <div className="flex items-center justify-between text-xs">
                       <div className="flex items-center space-x-2">
-                        <span className="text-slate-500">{article.source || 'Unknown'}</span>
+                        <span className="text-slate-500">{safeString(article.source) || 'Unknown'}</span>
                         {article.url && (
                           <a 
-                            href={article.url} 
+                            href={safeString(article.url)} 
                             target="_blank" 
                             rel="noopener noreferrer"
                             className="text-blue-400 hover:text-blue-300 flex items-center space-x-1"
