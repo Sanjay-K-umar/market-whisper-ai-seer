@@ -1,4 +1,3 @@
-
 import { StockSearchWidget } from "@/components/StockSearchWidget";
 import { TechnicalAnalysisPanel } from "@/components/TechnicalAnalysisPanel";
 import { NewsAnalysisPanel } from "@/components/NewsAnalysisPanel";
@@ -21,7 +20,7 @@ import { TradingViewScreener } from "@/components/TradingViewScreener";
 import { NewsCatalystTracker } from "@/components/NewsCatalystTracker";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
-import { RefreshCw, TrendingUp, Calendar, Building2, BarChart3, Search, Home, Brain } from "lucide-react";
+import { RefreshCw, TrendingUp, Calendar, Building2, BarChart3, Search, Home, Brain, DollarSign } from "lucide-react";
 import { useStockAnalysis } from "@/hooks/useStockAnalysis";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -211,30 +210,59 @@ const Index = () => {
             {/* Main Content */}
             <div className="col-span-12 lg:col-span-9">
               <div className="space-y-6">
-                {/* Charts Row */}
+                {/* Main Chart - Full Width */}
+                <div className="w-full">
+                  <Card className="bg-slate-800/50 border-slate-700">
+                    <CardHeader>
+                      <CardTitle className="text-white flex items-center space-x-2">
+                        <BarChart3 className="h-5 w-5" />
+                        <span>Advanced Chart</span>
+                      </CardTitle>
+                    </CardHeader>
+                    <CardContent className="p-2">
+                      <TradingViewAdvancedChart 
+                        symbol={selectedStock} 
+                        height={600}
+                        theme="dark"
+                        width="100%"
+                      />
+                    </CardContent>
+                  </Card>
+                </div>
+
+                {/* Technical Analysis and Fundamentals Row */}
                 <div className="grid grid-cols-1 xl:grid-cols-3 gap-6">
                   <div className="xl:col-span-2">
-                    <TradingViewAdvancedChart 
-                      symbol={selectedStock} 
-                      height={500}
-                      theme="dark"
-                    />
+                    <TechnicalAnalysisPanel symbol={selectedStock} />
                   </div>
                   <div className="space-y-4">
-                    <TradingViewTechnicalAnalysis 
-                      symbol={selectedStock}
-                      width={400}
-                      height={240}
-                      theme="dark"
-                    />
                     <Card className="bg-slate-800/50 border-slate-700">
                       <CardHeader className="pb-2">
-                        <CardTitle className="text-white text-sm">Fundamentals</CardTitle>
+                        <CardTitle className="text-white text-sm flex items-center space-x-2">
+                          <BarChart3 className="h-4 w-4" />
+                          <span>Technical Summary</span>
+                        </CardTitle>
                       </CardHeader>
-                      <CardContent className="p-0">
+                      <CardContent className="p-2">
+                        <TradingViewTechnicalAnalysis 
+                          symbol={selectedStock}
+                          width="100%"
+                          height={240}
+                          theme="dark"
+                        />
+                      </CardContent>
+                    </Card>
+                    <Card className="bg-slate-800/50 border-slate-700">
+                      <CardHeader className="pb-2">
+                        <CardTitle className="text-white text-sm flex items-center space-x-2">
+                          <DollarSign className="h-4 w-4" />
+                          <span>Fundamentals</span>
+                        </CardTitle>
+                      </CardHeader>
+                      <CardContent className="p-2">
                         <TradingViewFundamentals 
                           symbol={selectedStock}
-                          width={400}
+                          width="100%"
                           height={240}
                           theme="dark"
                         />
@@ -245,10 +273,9 @@ const Index = () => {
 
                 {/* Analysis Panels */}
                 <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
-                  <TechnicalAnalysisPanel symbol={selectedStock} />
+                  <OptionsAnalysisPanel symbol={selectedStock} />
                   <NewsAnalysisPanel symbol={selectedStock} />
                   <VolumeAnalysisPanel symbol={selectedStock} />
-                  <OptionsAnalysisPanel symbol={selectedStock} />
                   <NewsCatalystTracker symbol={selectedStock} />
                   <GammaLevelsPanel symbol={selectedStock} />
                   <CatalystPanel symbol={selectedStock} />
