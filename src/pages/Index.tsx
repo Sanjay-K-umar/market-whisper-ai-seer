@@ -1,3 +1,4 @@
+
 import { StockSearchWidget } from "@/components/StockSearchWidget";
 import { TechnicalAnalysisPanel } from "@/components/TechnicalAnalysisPanel";
 import { NewsAnalysisPanel } from "@/components/NewsAnalysisPanel";
@@ -266,9 +267,30 @@ const Index = () => {
   );
 };
 
-// AI Analysis Panel Component
+// AI Analysis Panel Component with safe object handling
 const AIAnalysisPanel = ({ symbol }: { symbol: string }) => {
   const { technicalData, sentimentData, optionsData, volumeData, loading } = useStockAnalysis(symbol);
+  
+  // Safe string conversion helper
+  const safeString = (value: any): string => {
+    if (value === null || value === undefined) return '';
+    if (typeof value === 'string') return value;
+    if (typeof value === 'number') return value.toString();
+    if (typeof value === 'boolean') return value.toString();
+    if (typeof value === 'object') {
+      // Handle specific object patterns that might cause rendering issues
+      if (value.type && value.name && value.strength) {
+        return `${value.type}: ${value.name} (${value.strength})`;
+      }
+      return JSON.stringify(value);
+    }
+    return String(value);
+  };
+
+  const safeNumber = (value: any): number => {
+    const num = Number(value);
+    return isNaN(num) ? 0 : num;
+  };
   
   const generateAIInsights = () => {
     if (!technicalData && !sentimentData && !volumeData) return "Loading comprehensive analysis...";
@@ -277,35 +299,46 @@ const AIAnalysisPanel = ({ symbol }: { symbol: string }) => {
     
     // Technical insights
     if (technicalData && !technicalData.error) {
-      const { indicators } = technicalData;
+      const indicators = technicalData.indicators || {};
       insights += `📊 Technical Signals:\n`;
-      if (indicators.rsi > 70) {
-        insights += `• Overbought territory (RSI: ${indicators.rsi.toFixed(1)}) - potential pullback\n`;
-      } else if (indicators.rsi < 30) {
-        insights += `• Oversold conditions (RSI: ${indicators.rsi.toFixed(1)}) - potential bounce\n`;
+      
+      const rsi = safeNumber(indicators.rsi);
+      const currentPrice = safeNumber(indicators.currentPrice);
+      const sma20 = safeNumber(indicators.sma20);
+      const volumeRatio = safeNumber(indicators.volumeRatio);
+      
+      if (rsi > 70) {
+        insights += `• Overbought territory (RSI: ${rsi.toFixed(1)}) - potential pullback\n`;
+      } else if (rsi < 30) {
+        insights += `• Oversold conditions (RSI: ${rsi.toFixed(1)}) - potential bounce\n`;
       }
       
-      const priceVsSMA = ((indicators.currentPrice - indicators.sma20) / indicators.sma20 * 100).toFixed(2);
-      insights += `• Price ${parseFloat(priceVsSMA) > 0 ? 'above' : 'below'} 20-day average by ${Math.abs(parseFloat(priceVsSMA))}%\n`;
-      insights += `• Volume is ${indicators.volumeRatio > 1.2 ? 'elevated' : 'normal'} (${indicators.volumeRatio.toFixed(2)}x average)\n\n`;
+      if (currentPrice && sma20) {
+        const priceVsSMA = ((currentPrice - sma20) / sma20 * 100);
+        insights += `• Price ${priceVsSMA > 0 ? 'above' : 'below'} 20-day average by ${Math.abs(priceVsSMA).toFixed(2)}%\n`;
+      }
+      
+      insights += `• Volume is ${volumeRatio > 1.2 ? 'elevated' : 'normal'} (${volumeRatio.toFixed(2)}x average)\n\n`;
     }
     
     // Sentiment insights
     if (sentimentData && !sentimentData.error) {
       insights += `📰 News Sentiment:\n`;
-      insights += `• Overall sentiment: ${sentimentData.sentiment?.toUpperCase() || 'NEUTRAL'}\n`;
-      if (sentimentData.articles) {
+      insights += `• Overall sentiment: ${safeString(sentimentData.sentiment).toUpperCase() || 'NEUTRAL'}\n`;
+      if (sentimentData.articles && Array.isArray(sentimentData.articles)) {
         insights += `• Based on ${sentimentData.articles.length} recent articles\n`;
       }
-      insights += `• Market narrative appears ${sentimentData.sentiment === 'positive' ? 'supportive' : sentimentData.sentiment === 'negative' ? 'concerning' : 'neutral'}\n\n`;
+      const sentiment = safeString(sentimentData.sentiment);
+      insights += `• Market narrative appears ${sentiment === 'positive' ? 'supportive' : sentiment === 'negative' ? 'concerning' : 'neutral'}\n\n`;
     }
     
     // Volume insights
     if (volumeData && !volumeData.error) {
       insights += `📈 Volume Analysis:\n`;
-      insights += `• Current volume: ${(volumeData.currentVolume / 1000000).toFixed(1)}M\n`;
-      insights += `• Volume strength: ${volumeData.volumeAnalysis?.strength || 'Normal'}\n`;
-      if (volumeData.volumeSpikes && volumeData.volumeSpikes.length > 0) {
+      const currentVolume = safeNumber(volumeData.currentVolume);
+      insights += `• Current volume: ${(currentVolume / 1000000).toFixed(1)}M\n`;
+      insights += `• Volume strength: ${safeString(volumeData.volumeAnalysis?.strength) || 'Normal'}\n`;
+      if (volumeData.volumeSpikes && Array.isArray(volumeData.volumeSpikes) && volumeData.volumeSpikes.length > 0) {
         insights += `• Recent volume spikes detected (${volumeData.volumeSpikes.length})\n`;
       }
       insights += `\n`;
@@ -317,14 +350,20 @@ const AIAnalysisPanel = ({ symbol }: { symbol: string }) => {
     const bearishSignals = [];
     
     if (technicalData?.indicators) {
-      if (technicalData.indicators.rsi < 35) bullishSignals.push('Oversold RSI');
-      if (technicalData.indicators.rsi > 65) bearishSignals.push('Overbought RSI');
-      if (technicalData.indicators.currentPrice > technicalData.indicators.sma20) bullishSignals.push('Above SMA20');
-      if (technicalData.indicators.volumeRatio > 1.3) bullishSignals.push('High volume');
+      const rsi = safeNumber(technicalData.indicators.rsi);
+      const currentPrice = safeNumber(technicalData.indicators.currentPrice);
+      const sma20 = safeNumber(technicalData.indicators.sma20);
+      const volumeRatio = safeNumber(technicalData.indicators.volumeRatio);
+      
+      if (rsi < 35) bullishSignals.push('Oversold RSI');
+      if (rsi > 65) bearishSignals.push('Overbought RSI');
+      if (currentPrice > sma20) bullishSignals.push('Above SMA20');
+      if (volumeRatio > 1.3) bullishSignals.push('High volume');
     }
     
-    if (sentimentData?.sentiment === 'positive') bullishSignals.push('Positive news');
-    if (sentimentData?.sentiment === 'negative') bearishSignals.push('Negative news');
+    const sentiment = safeString(sentimentData?.sentiment);
+    if (sentiment === 'positive') bullishSignals.push('Positive news');
+    if (sentiment === 'negative') bearishSignals.push('Negative news');
     
     if (bullishSignals.length > bearishSignals.length) {
       insights += `• BULLISH bias detected (${bullishSignals.join(', ')})\n`;
