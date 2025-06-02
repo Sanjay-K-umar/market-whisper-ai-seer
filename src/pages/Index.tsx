@@ -1,3 +1,4 @@
+
 import { StockSearchWidget } from "@/components/StockSearchWidget";
 import { TechnicalAnalysisPanel } from "@/components/TechnicalAnalysisPanel";
 import { NewsAnalysisPanel } from "@/components/NewsAnalysisPanel";
@@ -174,7 +175,7 @@ const Index = () => {
             </Tabs>
           </div>
         ) : (
-          // Stock analysis view
+          // Stock analysis view with improved layout
           <div className="grid grid-cols-12 gap-6">
             {/* Left Column - Search and Controls */}
             <div className="col-span-12 lg:col-span-3 space-y-6">
@@ -192,37 +193,37 @@ const Index = () => {
               <Card className="bg-slate-800/50 border-slate-700">
                 <CardHeader>
                   <CardTitle className="text-white flex items-center space-x-2">
-                    <Building2 className="h-5 w-5" />
+                    <Building2 className="h-5 w-5 text-blue-400" />
                     <span>Company Profile</span>
                   </CardTitle>
                 </CardHeader>
-                <CardContent className="p-0">
+                <CardContent className="p-2">
                   <TradingViewCompanyProfile 
                     symbol={selectedStock}
                     width={350}
-                    height={400}
+                    height={500}
                     theme="dark"
                   />
                 </CardContent>
               </Card>
             </div>
 
-            {/* Main Content */}
+            {/* Main Content with larger chart */}
             <div className="col-span-12 lg:col-span-9">
               <div className="space-y-6">
-                {/* Main Chart - Full Width */}
+                {/* Main Chart - Much Larger */}
                 <div className="w-full">
                   <Card className="bg-slate-800/50 border-slate-700">
-                    <CardHeader>
+                    <CardHeader className="pb-2">
                       <CardTitle className="text-white flex items-center space-x-2">
-                        <BarChart3 className="h-5 w-5" />
-                        <span>Advanced Chart</span>
+                        <BarChart3 className="h-5 w-5 text-blue-400" />
+                        <span>Advanced Trading Chart</span>
                       </CardTitle>
                     </CardHeader>
                     <CardContent className="p-2">
                       <TradingViewAdvancedChart 
                         symbol={selectedStock} 
-                        height={600}
+                        height={850}
                         theme="dark"
                         width="100%"
                       />
@@ -230,7 +231,7 @@ const Index = () => {
                   </Card>
                 </div>
 
-                {/* Technical Analysis and Fundamentals Row */}
+                {/* Technical Analysis and Supporting Widgets Row */}
                 <div className="grid grid-cols-1 xl:grid-cols-3 gap-6">
                   <div className="xl:col-span-2">
                     <TechnicalAnalysisPanel symbol={selectedStock} />
@@ -239,15 +240,15 @@ const Index = () => {
                     <Card className="bg-slate-800/50 border-slate-700">
                       <CardHeader className="pb-2">
                         <CardTitle className="text-white text-sm flex items-center space-x-2">
-                          <BarChart3 className="h-4 w-4" />
+                          <BarChart3 className="h-4 w-4 text-green-400" />
                           <span>Technical Summary</span>
                         </CardTitle>
                       </CardHeader>
                       <CardContent className="p-2">
                         <TradingViewTechnicalAnalysis 
                           symbol={selectedStock}
-                          width="100%"
-                          height={240}
+                          width={350}
+                          height={300}
                           theme="dark"
                         />
                       </CardContent>
@@ -255,15 +256,15 @@ const Index = () => {
                     <Card className="bg-slate-800/50 border-slate-700">
                       <CardHeader className="pb-2">
                         <CardTitle className="text-white text-sm flex items-center space-x-2">
-                          <DollarSign className="h-4 w-4" />
+                          <DollarSign className="h-4 w-4 text-yellow-400" />
                           <span>Fundamentals</span>
                         </CardTitle>
                       </CardHeader>
                       <CardContent className="p-2">
                         <TradingViewFundamentals 
                           symbol={selectedStock}
-                          width="100%"
-                          height={240}
+                          width={350}
+                          height={300}
                           theme="dark"
                         />
                       </CardContent>
@@ -271,19 +272,26 @@ const Index = () => {
                   </div>
                 </div>
 
-                {/* Analysis Panels */}
+                {/* Enhanced Analysis Panels Grid */}
                 <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
+                  {/* Options and Trading Recommendations */}
                   <OptionsAnalysisPanel symbol={selectedStock} />
-                  <NewsAnalysisPanel symbol={selectedStock} />
-                  <VolumeAnalysisPanel symbol={selectedStock} />
-                  <NewsCatalystTracker symbol={selectedStock} />
-                  <GammaLevelsPanel symbol={selectedStock} />
-                  <CatalystPanel symbol={selectedStock} />
-                  <PredictionPanel symbol={selectedStock} />
                   <TradingRecommendationPanel symbol={selectedStock} />
+                  
+                  {/* News and Predictions */}
+                  <NewsAnalysisPanel symbol={selectedStock} />
+                  <PredictionPanel symbol={selectedStock} />
+                  
+                  {/* Volume and Gamma */}
+                  <VolumeAnalysisPanel symbol={selectedStock} />
+                  <GammaLevelsPanel symbol={selectedStock} />
+                  
+                  {/* Catalysts and News Tracker */}
+                  <CatalystPanel symbol={selectedStock} />
+                  <NewsCatalystTracker symbol={selectedStock} />
                 </div>
 
-                {/* AI Analysis Panel */}
+                {/* AI Comprehensive Analysis Panel */}
                 <AIAnalysisPanel symbol={selectedStock} />
               </div>
             </div>
@@ -294,22 +302,20 @@ const Index = () => {
   );
 };
 
-// AI Analysis Panel Component with safe object handling
+// Enhanced AI Analysis Panel Component
 const AIAnalysisPanel = ({ symbol }: { symbol: string }) => {
-  const { technicalData, sentimentData, optionsData, volumeData, loading } = useStockAnalysis(symbol);
+  const { technicalData, sentimentData, optionsData, volumeData, predictionData, tradingData, loading } = useStockAnalysis(symbol);
   
-  // Enhanced safe string conversion helper that handles nested objects
+  // Enhanced safe string conversion helper
   const safeString = (value: any): string => {
     if (value === null || value === undefined) return '';
     if (typeof value === 'string') return value;
     if (typeof value === 'number') return value.toString();
     if (typeof value === 'boolean') return value.toString();
     if (typeof value === 'object') {
-      // Handle specific object patterns that might cause rendering issues
       if (value && typeof value === 'object' && value.type && value.name && value.strength) {
         return `${safeString(value.type)}: ${safeString(value.name)} (${safeString(value.strength)})`;
       }
-      // For any other object, safely stringify it
       try {
         return JSON.stringify(value);
       } catch {
@@ -324,99 +330,198 @@ const AIAnalysisPanel = ({ symbol }: { symbol: string }) => {
     return isNaN(num) ? 0 : num;
   };
   
-  const generateAIInsights = () => {
-    if (!technicalData && !sentimentData && !volumeData) return "Loading comprehensive analysis...";
+  const generateComprehensiveAIAnalysis = () => {
+    if (!technicalData && !sentimentData && !volumeData && !optionsData) return "Loading comprehensive analysis...";
     
-    let insights = `🤖 AI Comprehensive Analysis for ${symbol}:\n\n`;
+    let analysis = `🤖 AI COMPREHENSIVE TRADING ANALYSIS FOR ${symbol}\n\n`;
     
-    // Technical insights
+    // Technical Analysis Summary
     if (technicalData && !technicalData.error) {
       const indicators = technicalData.indicators || {};
-      insights += `📊 Technical Signals:\n`;
+      analysis += `📊 TECHNICAL ANALYSIS:\n`;
       
       const rsi = safeNumber(indicators.rsi);
-      const currentPrice = safeNumber(indicators.currentPrice);
+      const currentPrice = safeNumber(indicators.currentPrice || technicalData.currentPrice);
       const sma20 = safeNumber(indicators.sma20);
+      const sma50 = safeNumber(indicators.sma50);
+      const macd = safeNumber(indicators.macd);
       const volumeRatio = safeNumber(indicators.volumeRatio);
       
-      if (rsi > 70) {
-        insights += `• Overbought territory (RSI: ${rsi.toFixed(1)}) - potential pullback\n`;
-      } else if (rsi < 30) {
-        insights += `• Oversold conditions (RSI: ${rsi.toFixed(1)}) - potential bounce\n`;
+      // Price action analysis
+      if (currentPrice && sma20 && sma50) {
+        const priceVsSMA20 = ((currentPrice - sma20) / sma20 * 100);
+        const priceVsSMA50 = ((currentPrice - sma50) / sma50 * 100);
+        analysis += `• Current Price: $${currentPrice.toFixed(2)}\n`;
+        analysis += `• Price vs SMA20: ${priceVsSMA20 > 0 ? '+' : ''}${priceVsSMA20.toFixed(2)}% (${priceVsSMA20 > 0 ? 'Bullish' : 'Bearish'})\n`;
+        analysis += `• Price vs SMA50: ${priceVsSMA50 > 0 ? '+' : ''}${priceVsSMA50.toFixed(2)}% (${priceVsSMA50 > 0 ? 'Bullish' : 'Bearish'})\n`;
       }
       
-      if (currentPrice && sma20) {
-        const priceVsSMA = ((currentPrice - sma20) / sma20 * 100);
-        insights += `• Price ${priceVsSMA > 0 ? 'above' : 'below'} 20-day average by ${Math.abs(priceVsSMA).toFixed(2)}%\n`;
+      // Momentum indicators
+      if (rsi > 0) {
+        if (rsi > 70) analysis += `• RSI: ${rsi.toFixed(1)} - OVERBOUGHT (Potential reversal)\n`;
+        else if (rsi < 30) analysis += `• RSI: ${rsi.toFixed(1)} - OVERSOLD (Potential bounce)\n`;
+        else analysis += `• RSI: ${rsi.toFixed(1)} - Neutral momentum\n`;
       }
       
-      insights += `• Volume is ${volumeRatio > 1.2 ? 'elevated' : 'normal'} (${volumeRatio.toFixed(2)}x average)\n\n`;
+      if (macd !== 0) {
+        analysis += `• MACD: ${macd.toFixed(3)} (${macd > 0 ? 'Bullish momentum' : 'Bearish momentum'})\n`;
+      }
+      
+      analysis += `• Volume Activity: ${volumeRatio > 1.5 ? 'HIGH' : volumeRatio > 1.2 ? 'ELEVATED' : 'NORMAL'} (${volumeRatio.toFixed(2)}x avg)\n\n`;
     }
     
-    // Sentiment insights
+    // Options Flow Analysis
+    if (optionsData && !optionsData.error) {
+      analysis += `💰 OPTIONS FLOW ANALYSIS:\n`;
+      const putCallRatio = safeNumber(optionsData.putCallRatio);
+      const totalCallVolume = safeNumber(optionsData.totalCallVolume);
+      const totalPutVolume = safeNumber(optionsData.totalPutVolume);
+      const gammaExposure = safeNumber(optionsData.gammaExposure);
+      const maxPain = safeNumber(optionsData.maxPain);
+      
+      analysis += `• Put/Call Ratio: ${putCallRatio.toFixed(2)} (${putCallRatio > 1.2 ? 'BEARISH sentiment' : putCallRatio < 0.8 ? 'BULLISH sentiment' : 'NEUTRAL sentiment'})\n`;
+      analysis += `• Call Volume: ${(totalCallVolume / 1000).toFixed(0)}K | Put Volume: ${(totalPutVolume / 1000).toFixed(0)}K\n`;
+      if (maxPain > 0) analysis += `• Max Pain Level: $${maxPain.toFixed(2)} (Potential magnet)\n`;
+      if (gammaExposure !== 0) {
+        analysis += `• Gamma Exposure: ${gammaExposure > 0 ? 'POSITIVE' : 'NEGATIVE'} (${gammaExposure > 0 ? 'Volatility suppression' : 'Volatility amplification'})\n`;
+      }
+      analysis += `\n`;
+    }
+    
+    // News Sentiment
     if (sentimentData && !sentimentData.error) {
-      insights += `📰 News Sentiment:\n`;
-      insights += `• Overall sentiment: ${safeString(sentimentData.sentiment).toUpperCase() || 'NEUTRAL'}\n`;
-      if (sentimentData.articles && Array.isArray(sentimentData.articles)) {
-        insights += `• Based on ${sentimentData.articles.length} recent articles\n`;
-      }
+      analysis += `📰 NEWS SENTIMENT:\n`;
       const sentiment = safeString(sentimentData.sentiment);
-      insights += `• Market narrative appears ${sentiment === 'positive' ? 'supportive' : sentiment === 'negative' ? 'concerning' : 'neutral'}\n\n`;
-    }
-    
-    // Volume insights
-    if (volumeData && !volumeData.error) {
-      insights += `📈 Volume Analysis:\n`;
-      const currentVolume = safeNumber(volumeData.currentVolume);
-      insights += `• Current volume: ${(currentVolume / 1000000).toFixed(1)}M\n`;
-      insights += `• Volume strength: ${safeString(volumeData.volumeAnalysis?.strength) || 'Normal'}\n`;
-      if (volumeData.volumeSpikes && Array.isArray(volumeData.volumeSpikes) && volumeData.volumeSpikes.length > 0) {
-        insights += `• Recent volume spikes detected (${volumeData.volumeSpikes.length})\n`;
+      analysis += `• Overall Sentiment: ${sentiment.toUpperCase()}\n`;
+      if (sentimentData.articles && Array.isArray(sentimentData.articles)) {
+        analysis += `• News Volume: ${sentimentData.articles.length} recent articles\n`;
+        analysis += `• Market Narrative: ${sentiment === 'positive' ? 'SUPPORTIVE for upward movement' : sentiment === 'negative' ? 'RISK of downward pressure' : 'NEUTRAL - mixed signals'}\n`;
       }
-      insights += `\n`;
+      analysis += `\n`;
     }
     
-    // Overall recommendation
-    insights += `💡 AI Recommendation:\n`;
+    // Volume Analysis
+    if (volumeData && !volumeData.error) {
+      analysis += `📈 VOLUME PROFILE:\n`;
+      const currentVolume = safeNumber(volumeData.currentVolume);
+      const avgVolume = safeNumber(volumeData.avgVolume);
+      const volumeStrength = safeString(volumeData.volumeAnalysis?.strength);
+      
+      analysis += `• Current Volume: ${(currentVolume / 1000000).toFixed(1)}M\n`;
+      analysis += `• vs Average: ${((currentVolume / avgVolume) * 100).toFixed(0)}% of average\n`;
+      analysis += `• Volume Strength: ${volumeStrength.toUpperCase()}\n`;
+      
+      if (volumeData.volumeSpikes && Array.isArray(volumeData.volumeSpikes) && volumeData.volumeSpikes.length > 0) {
+        analysis += `• Recent Volume Spikes: ${volumeData.volumeSpikes.length} detected\n`;
+      }
+      analysis += `\n`;
+    }
+    
+    // AI Trading Recommendation
+    analysis += `🎯 AI TRADING RECOMMENDATION:\n`;
+    
     const bullishSignals = [];
     const bearishSignals = [];
+    const neutralSignals = [];
     
+    // Analyze technical signals
     if (technicalData?.indicators) {
       const rsi = safeNumber(technicalData.indicators.rsi);
-      const currentPrice = safeNumber(technicalData.indicators.currentPrice);
+      const currentPrice = safeNumber(technicalData.indicators.currentPrice || technicalData.currentPrice);
       const sma20 = safeNumber(technicalData.indicators.sma20);
+      const sma50 = safeNumber(technicalData.indicators.sma50);
+      const macd = safeNumber(technicalData.indicators.macd);
       const volumeRatio = safeNumber(technicalData.indicators.volumeRatio);
       
       if (rsi < 35) bullishSignals.push('Oversold RSI');
       if (rsi > 65) bearishSignals.push('Overbought RSI');
       if (currentPrice > sma20) bullishSignals.push('Above SMA20');
+      if (currentPrice < sma20) bearishSignals.push('Below SMA20');
+      if (currentPrice > sma50) bullishSignals.push('Above SMA50');
+      if (currentPrice < sma50) bearishSignals.push('Below SMA50');
+      if (macd > 0) bullishSignals.push('Positive MACD');
+      if (macd < 0) bearishSignals.push('Negative MACD');
       if (volumeRatio > 1.3) bullishSignals.push('High volume');
     }
     
-    const sentiment = safeString(sentimentData?.sentiment);
-    if (sentiment === 'positive') bullishSignals.push('Positive news');
-    if (sentiment === 'negative') bearishSignals.push('Negative news');
-    
-    if (bullishSignals.length > bearishSignals.length) {
-      insights += `• BULLISH bias detected (${bullishSignals.join(', ')})\n`;
-      insights += `• Consider monitoring for entry opportunities with proper risk management`;
-    } else if (bearishSignals.length > bullishSignals.length) {
-      insights += `• BEARISH bias detected (${bearishSignals.join(', ')})\n`;
-      insights += `• Exercise caution and consider defensive positioning`;
-    } else {
-      insights += `• NEUTRAL stance recommended\n`;
-      insights += `• Mixed signals suggest waiting for clearer directional confirmation`;
+    // Analyze options signals
+    if (optionsData) {
+      const putCallRatio = safeNumber(optionsData.putCallRatio);
+      const gammaExposure = safeNumber(optionsData.gammaExposure);
+      
+      if (putCallRatio < 0.8) bullishSignals.push('Bullish options flow');
+      if (putCallRatio > 1.2) bearishSignals.push('Bearish options flow');
+      if (gammaExposure > 0) neutralSignals.push('Positive gamma (low volatility expected)');
+      if (gammaExposure < 0) neutralSignals.push('Negative gamma (high volatility expected)');
     }
     
-    return insights;
+    // Analyze sentiment
+    const sentiment = safeString(sentimentData?.sentiment);
+    if (sentiment === 'positive') bullishSignals.push('Positive news sentiment');
+    if (sentiment === 'negative') bearishSignals.push('Negative news sentiment');
+    
+    // Generate recommendation
+    const bullishScore = bullishSignals.length;
+    const bearishScore = bearishSignals.length;
+    
+    if (bullishScore > bearishScore + 1) {
+      analysis += `🟢 BULLISH BIAS (Score: ${bullishScore} vs ${bearishScore})\n`;
+      analysis += `📍 Key Bullish Factors: ${bullishSignals.slice(0, 3).join(', ')}\n`;
+      
+      // Generate entry and exit levels
+      const currentPrice = safeNumber(technicalData?.indicators?.currentPrice || technicalData?.currentPrice || 100);
+      const entryPrice = currentPrice * 0.98; // 2% below current
+      const stopLoss = currentPrice * 0.94; // 6% stop loss
+      const target1 = currentPrice * 1.05; // 5% target
+      const target2 = currentPrice * 1.10; // 10% target
+      
+      analysis += `💡 TRADING STRATEGY:\n`;
+      analysis += `  → Entry Zone: $${entryPrice.toFixed(2)} - $${currentPrice.toFixed(2)}\n`;
+      analysis += `  → Stop Loss: $${stopLoss.toFixed(2)} (6% risk)\n`;
+      analysis += `  → Target 1: $${target1.toFixed(2)} (5% gain)\n`;
+      analysis += `  → Target 2: $${target2.toFixed(2)} (10% gain)\n`;
+      
+    } else if (bearishScore > bullishScore + 1) {
+      analysis += `🔴 BEARISH BIAS (Score: ${bearishScore} vs ${bullishScore})\n`;
+      analysis += `📍 Key Bearish Factors: ${bearishSignals.slice(0, 3).join(', ')}\n`;
+      
+      const currentPrice = safeNumber(technicalData?.indicators?.currentPrice || technicalData?.currentPrice || 100);
+      analysis += `💡 TRADING STRATEGY:\n`;
+      analysis += `  → Consider protective puts or exit long positions\n`;
+      analysis += `  → Short entry (if applicable): $${(currentPrice * 1.02).toFixed(2)}\n`;
+      analysis += `  → Downside targets: $${(currentPrice * 0.95).toFixed(2)} - $${(currentPrice * 0.90).toFixed(2)}\n`;
+      
+    } else {
+      analysis += `🟡 NEUTRAL/MIXED SIGNALS (Score: ${bullishScore} vs ${bearishScore})\n`;
+      analysis += `📍 Conflicting Signals: Wait for clearer direction\n`;
+      analysis += `💡 STRATEGY: Range trading or wait for breakout confirmation\n`;
+    }
+    
+    // Add key dates to watch
+    analysis += `\n📅 KEY DATES TO MONITOR:\n`;
+    const today = new Date();
+    const nextFriday = new Date(today);
+    nextFriday.setDate(today.getDate() + (5 - today.getDay() + 7) % 7);
+    
+    analysis += `• Next OPEX: ${nextFriday.toLocaleDateString()} (Weekly options expiration)\n`;
+    analysis += `• Earnings Season: Monitor for upcoming earnings announcements\n`;
+    analysis += `• FOMC Meetings: Watch for market-moving policy decisions\n`;
+    
+    // Risk management
+    analysis += `\n⚠️ RISK MANAGEMENT:\n`;
+    analysis += `• Position Size: Limit to 2-3% of portfolio per trade\n`;
+    analysis += `• Stop Loss: Always use stops to limit downside\n`;
+    analysis += `• Time Horizon: Review analysis daily for changing conditions\n`;
+    
+    return analysis;
   };
 
   return (
     <Card className="bg-slate-800/50 border-slate-700">
       <CardHeader>
         <CardTitle className="text-white flex items-center space-x-2">
-          <Brain className="h-5 w-5" />
-          <span>AI Comprehensive Analysis</span>
+          <Brain className="h-5 w-5 text-purple-400" />
+          <span>AI Comprehensive Trading Analysis</span>
         </CardTitle>
       </CardHeader>
       <CardContent>
@@ -429,9 +534,9 @@ const AIAnalysisPanel = ({ symbol }: { symbol: string }) => {
             </div>
           </div>
         ) : (
-          <div className="bg-slate-700/30 rounded-lg p-4">
-            <pre className="text-sm text-slate-300 whitespace-pre-wrap font-mono leading-relaxed">
-              {generateAIInsights()}
+          <div className="bg-slate-700/30 rounded-lg p-6">
+            <pre className="text-sm text-slate-200 whitespace-pre-wrap font-mono leading-relaxed">
+              {generateComprehensiveAIAnalysis()}
             </pre>
           </div>
         )}
