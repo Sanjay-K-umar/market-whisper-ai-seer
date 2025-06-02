@@ -19,7 +19,19 @@ export const NewsAnalysisPanel: React.FC<NewsAnalysisPanelProps> = ({
 
   const safeString = (value: any): string => {
     if (value === null || value === undefined) return '';
-    if (typeof value === 'object') return JSON.stringify(value);
+    if (typeof value === 'string') return value;
+    if (typeof value === 'number') return value.toString();
+    if (typeof value === 'boolean') return value.toString();
+    if (typeof value === 'object') {
+      // Handle specific object patterns that might cause rendering issues
+      if (value.type && value.name && value.strength) {
+        return `${value.type}: ${value.name} (${value.strength})`;
+      }
+      if (value.headline || value.title) {
+        return value.headline || value.title;
+      }
+      return JSON.stringify(value);
+    }
     return String(value);
   };
 
@@ -54,7 +66,7 @@ export const NewsAnalysisPanel: React.FC<NewsAnalysisPanelProps> = ({
   const formatDate = (dateStr: any) => {
     if (!dateStr) return 'Recent';
     try {
-      return new Date(dateStr).toLocaleDateString();
+      return new Date(safeString(dateStr)).toLocaleDateString();
     } catch {
       return 'Recent';
     }

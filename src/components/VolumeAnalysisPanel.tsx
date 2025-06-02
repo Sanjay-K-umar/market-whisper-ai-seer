@@ -31,7 +31,16 @@ export const VolumeAnalysisPanel: React.FC<VolumeAnalysisPanelProps> = ({ symbol
 
   const safeString = (value: any): string => {
     if (value === null || value === undefined) return '';
-    if (typeof value === 'object') return JSON.stringify(value);
+    if (typeof value === 'string') return value;
+    if (typeof value === 'number') return value.toString();
+    if (typeof value === 'boolean') return value.toString();
+    if (typeof value === 'object') {
+      // Handle specific object patterns
+      if (value.type && value.name && value.strength) {
+        return `${value.type}: ${value.name} (${value.strength})`;
+      }
+      return JSON.stringify(value);
+    }
     return String(value);
   };
 
@@ -112,6 +121,18 @@ export const VolumeAnalysisPanel: React.FC<VolumeAnalysisPanelProps> = ({ symbol
                 {safeString(volumeData.summary) || 'Volume analysis shows normal trading activity patterns'}
               </p>
             </div>
+
+            {/* Volume Patterns */}
+            {volumeData.patterns && Array.isArray(volumeData.patterns) && volumeData.patterns.length > 0 && (
+              <div className="space-y-2">
+                <h4 className="text-white font-medium">Volume Patterns</h4>
+                {volumeData.patterns.map((pattern: any, index: number) => (
+                  <div key={index} className="p-2 bg-slate-700/30 rounded text-sm text-slate-300">
+                    {safeString(pattern)}
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
         ) : (
           <div className="text-center text-slate-400 py-8">
