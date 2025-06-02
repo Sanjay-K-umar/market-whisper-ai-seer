@@ -35,13 +35,28 @@ export const VolumeAnalysisPanel: React.FC<VolumeAnalysisPanelProps> = ({ symbol
     if (typeof value === 'number') return value.toString();
     if (typeof value === 'boolean') return value.toString();
     if (typeof value === 'object') {
-      // Handle specific object patterns
-      if (value.type && value.name && value.strength) {
-        return `${value.type}: ${value.name} (${value.strength})`;
+      // Handle specific object patterns that might cause rendering issues
+      if (value && typeof value === 'object' && value.type && value.name && value.strength) {
+        return `${value.type}: ${value.name} (Strength: ${value.strength})`;
       }
-      return JSON.stringify(value);
+      // For any other object, safely stringify it
+      try {
+        return JSON.stringify(value);
+      } catch {
+        return '[Object]';
+      }
     }
     return String(value);
+  };
+
+  const renderPattern = (pattern: any, index: number) => {
+    // Ensure we never render an object directly
+    const patternText = safeString(pattern);
+    return (
+      <div key={index} className="p-2 bg-slate-700/30 rounded text-sm text-slate-300">
+        {patternText}
+      </div>
+    );
   };
 
   return (
@@ -126,11 +141,9 @@ export const VolumeAnalysisPanel: React.FC<VolumeAnalysisPanelProps> = ({ symbol
             {volumeData.patterns && Array.isArray(volumeData.patterns) && volumeData.patterns.length > 0 && (
               <div className="space-y-2">
                 <h4 className="text-white font-medium">Volume Patterns</h4>
-                {volumeData.patterns.map((pattern: any, index: number) => (
-                  <div key={index} className="p-2 bg-slate-700/30 rounded text-sm text-slate-300">
-                    {safeString(pattern)}
-                  </div>
-                ))}
+                {volumeData.patterns.map((pattern: any, index: number) => 
+                  renderPattern(pattern, index)
+                )}
               </div>
             )}
           </div>
