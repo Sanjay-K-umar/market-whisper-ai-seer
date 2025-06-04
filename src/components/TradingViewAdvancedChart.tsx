@@ -16,22 +16,22 @@ interface TradingViewAdvancedChartProps {
 export const TradingViewAdvancedChart: React.FC<TradingViewAdvancedChartProps> = memo(({
   symbol,
   width = "100%",
-  height = 800,
+  height = 1200,
   theme = "dark",
   interval = "D",
   exchange = "NASDAQ",
   adjustableHeight = true
 }) => {
   const containerRef = useRef<HTMLDivElement>(null);
-  const [currentHeight, setCurrentHeight] = useState(typeof height === 'number' ? height : 800);
+  const [currentHeight, setCurrentHeight] = useState(typeof height === 'number' ? height : 1200);
   const [isExpanded, setIsExpanded] = useState(false);
 
   const toggleHeight = () => {
     if (isExpanded) {
-      setCurrentHeight(typeof height === 'number' ? height : 800);
+      setCurrentHeight(typeof height === 'number' ? height : 1200);
       setIsExpanded(false);
     } else {
-      setCurrentHeight(1200);
+      setCurrentHeight(1600);
       setIsExpanded(true);
     }
   };
@@ -124,7 +124,23 @@ export const TradingViewAdvancedChart: React.FC<TradingViewAdvancedChartProps> =
   return (
     <div className="bg-slate-800 rounded-lg overflow-hidden border border-slate-700 relative">
       {adjustableHeight && (
-        <div className="absolute top-2 right-2 z-10">
+        <div className="absolute top-2 right-2 z-10 flex space-x-2">
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => setCurrentHeight(Math.max(800, currentHeight - 200))}
+            className="bg-slate-700/80 hover:bg-slate-600/80 text-white"
+          >
+            -
+          </Button>
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => setCurrentHeight(currentHeight + 200)}
+            className="bg-slate-700/80 hover:bg-slate-600/80 text-white"
+          >
+            +
+          </Button>
           <Button
             variant="ghost"
             size="sm"
@@ -141,7 +157,7 @@ export const TradingViewAdvancedChart: React.FC<TradingViewAdvancedChartProps> =
         style={{ 
           height: `${currentHeight}px`,
           width: typeof width === 'number' ? `${width}px` : String(width),
-          minHeight: '600px'
+          minHeight: '800px'
         }}
       />
     </div>

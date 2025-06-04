@@ -1,4 +1,3 @@
-
 import { StockSearchWidget } from "@/components/StockSearchWidget";
 import { TechnicalAnalysisPanel } from "@/components/TechnicalAnalysisPanel";
 import { NewsAnalysisPanel } from "@/components/NewsAnalysisPanel";
@@ -217,13 +216,13 @@ const Index = () => {
                     <CardHeader className="pb-2">
                       <CardTitle className="text-white flex items-center space-x-2">
                         <BarChart3 className="h-5 w-5 text-blue-400" />
-                        <span>Advanced Trading Chart - Adjustable Height</span>
+                        <span>Advanced Trading Chart - Fully Adjustable</span>
                       </CardTitle>
                     </CardHeader>
                     <CardContent className="p-2">
                       <TradingViewAdvancedChart 
                         symbol={selectedStock} 
-                        height={900}
+                        height={1200}
                         theme="dark"
                         width="100%"
                         adjustableHeight={true}
@@ -237,7 +236,7 @@ const Index = () => {
                   <div className="xl:col-span-2">
                     <TechnicalAnalysisPanel symbol={selectedStock} />
                   </div>
-                  <div className="space-y-4">
+                  <div className="space-y-6">
                     <Card className="bg-slate-800/50 border-slate-700">
                       <CardHeader className="pb-2">
                         <CardTitle className="text-white text-sm flex items-center space-x-2">
@@ -249,7 +248,7 @@ const Index = () => {
                         <TradingViewTechnicalAnalysis 
                           symbol={selectedStock}
                           width={350}
-                          height={350}
+                          height={400}
                           theme="dark"
                         />
                       </CardContent>
@@ -265,7 +264,7 @@ const Index = () => {
                         <TradingViewFundamentals 
                           symbol={selectedStock}
                           width={350}
-                          height={350}
+                          height={400}
                           theme="dark"
                         />
                       </CardContent>
