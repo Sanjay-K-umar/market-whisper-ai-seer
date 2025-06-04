@@ -16,22 +16,22 @@ interface TradingViewAdvancedChartProps {
 export const TradingViewAdvancedChart: React.FC<TradingViewAdvancedChartProps> = memo(({
   symbol,
   width = "100%",
-  height = 1400,
+  height = 800,
   theme = "dark",
   interval = "D",
   exchange = "NASDAQ",
   adjustableHeight = true
 }) => {
   const containerRef = useRef<HTMLDivElement>(null);
-  const [currentHeight, setCurrentHeight] = useState(typeof height === 'number' ? height : 1400);
+  const [currentHeight, setCurrentHeight] = useState(typeof height === 'number' ? height : 800);
   const [isExpanded, setIsExpanded] = useState(false);
 
   const toggleHeight = () => {
     if (isExpanded) {
-      setCurrentHeight(typeof height === 'number' ? height : 1400);
+      setCurrentHeight(typeof height === 'number' ? height : 800);
       setIsExpanded(false);
     } else {
-      setCurrentHeight(2000);
+      setCurrentHeight(1200);
       setIsExpanded(true);
     }
   };
@@ -47,7 +47,7 @@ export const TradingViewAdvancedChart: React.FC<TradingViewAdvancedChartProps> =
     widgetContainer.className = 'tradingview-widget-container__widget';
     widgetContainer.style.height = '100%';
     widgetContainer.style.width = '100%';
-    widgetContainer.style.minHeight = `${currentHeight - 100}px`;
+    widgetContainer.style.position = 'relative';
     
     // Create copyright div
     const copyrightDiv = document.createElement('div');
@@ -106,7 +106,8 @@ export const TradingViewAdvancedChart: React.FC<TradingViewAdvancedChartProps> =
       hide_legend: false,
       save_image: true,
       support_host: "https://www.tradingview.com",
-      container_id: "tradingview_chart"
+      container_id: "tradingview_chart",
+      height: currentHeight
     };
 
     script.innerHTML = JSON.stringify(config);
@@ -137,7 +138,7 @@ export const TradingViewAdvancedChart: React.FC<TradingViewAdvancedChartProps> =
           <Button
             variant="ghost"
             size="sm"
-            onClick={() => setCurrentHeight(Math.max(1000, currentHeight - 200))}
+            onClick={() => setCurrentHeight(Math.max(400, currentHeight - 200))}
             className="bg-slate-700/90 hover:bg-slate-600/90 text-white border border-slate-600"
           >
             -200px

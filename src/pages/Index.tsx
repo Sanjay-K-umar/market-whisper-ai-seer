@@ -222,7 +222,7 @@ const Index = () => {
                     <CardContent className="p-2">
                       <TradingViewAdvancedChart 
                         symbol={selectedStock} 
-                        height={1600}
+                        height={1000}
                         theme="dark"
                         width="100%"
                         adjustableHeight={true}
