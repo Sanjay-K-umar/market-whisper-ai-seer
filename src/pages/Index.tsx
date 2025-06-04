@@ -18,7 +18,8 @@ import { TradingViewFundamentals } from "@/components/TradingViewFundamentals";
 import { TradingViewCompanyProfile } from "@/components/TradingViewCompanyProfile";
 import { TradingViewScreener } from "@/components/TradingViewScreener";
 import { NewsCatalystTracker } from "@/components/NewsCatalystTracker";
-import { useState } from "react";
+import { AITradingAssistant } from "@/components/AITradingAssistant";
+import { useState, useEffect } from "react";
 import { Button } from "@/components/ui/button";
 import { RefreshCw, TrendingUp, Calendar, Building2, BarChart3, Search, Home, Brain, DollarSign } from "lucide-react";
 import { useStockAnalysis } from "@/hooks/useStockAnalysis";
@@ -182,7 +183,7 @@ const Index = () => {
             </Tabs>
           </div>
         ) : (
-          // Stock analysis view with improved layout and enhanced chart
+          // Stock analysis view with AI Trading Assistant
           <div className="grid grid-cols-12 gap-6">
             {/* Left Column - Search and Controls */}
             <div className="col-span-12 lg:col-span-3 space-y-6">
@@ -215,7 +216,7 @@ const Index = () => {
               </Card>
             </div>
 
-            {/* Main Content with enhanced chart */}
+            {/* Main Content with enhanced chart and AI assistant */}
             <div className="col-span-12 lg:col-span-9">
               <div className="space-y-6">
                 {/* Main Chart - Enhanced with Larger Default Height */}
@@ -238,6 +239,9 @@ const Index = () => {
                     </CardContent>
                   </Card>
                 </div>
+
+                {/* AI Trading Assistant - Featured prominently */}
+                <AITradingAssistant symbol={selectedStock} />
 
                 {/* Technical Analysis and Supporting Widgets Row */}
                 <div className="grid grid-cols-1 xl:grid-cols-3 gap-6">
