@@ -210,7 +210,7 @@ const Index = () => {
             {/* Main Content with enhanced chart */}
             <div className="col-span-12 lg:col-span-9">
               <div className="space-y-6">
-                {/* Main Chart - Enhanced with Adjustable Height */}
+                {/* Main Chart - Enhanced with Larger Default Height */}
                 <div className="w-full">
                   <Card className="bg-slate-800/50 border-slate-700">
                     <CardHeader className="pb-2">
@@ -222,7 +222,7 @@ const Index = () => {
                     <CardContent className="p-2">
                       <TradingViewAdvancedChart 
                         symbol={selectedStock} 
-                        height={1200}
+                        height={1600}
                         theme="dark"
                         width="100%"
                         adjustableHeight={true}

@@ -16,22 +16,22 @@ interface TradingViewAdvancedChartProps {
 export const TradingViewAdvancedChart: React.FC<TradingViewAdvancedChartProps> = memo(({
   symbol,
   width = "100%",
-  height = 1200,
+  height = 1400,
   theme = "dark",
   interval = "D",
   exchange = "NASDAQ",
   adjustableHeight = true
 }) => {
   const containerRef = useRef<HTMLDivElement>(null);
-  const [currentHeight, setCurrentHeight] = useState(typeof height === 'number' ? height : 1200);
+  const [currentHeight, setCurrentHeight] = useState(typeof height === 'number' ? height : 1400);
   const [isExpanded, setIsExpanded] = useState(false);
 
   const toggleHeight = () => {
     if (isExpanded) {
-      setCurrentHeight(typeof height === 'number' ? height : 1200);
+      setCurrentHeight(typeof height === 'number' ? height : 1400);
       setIsExpanded(false);
     } else {
-      setCurrentHeight(1600);
+      setCurrentHeight(2000);
       setIsExpanded(true);
     }
   };
@@ -42,16 +42,23 @@ export const TradingViewAdvancedChart: React.FC<TradingViewAdvancedChartProps> =
     // Clear existing widget
     containerRef.current.innerHTML = "";
 
-    // Create widget container
+    // Create widget container with proper styling
     const widgetContainer = document.createElement('div');
     widgetContainer.className = 'tradingview-widget-container__widget';
     widgetContainer.style.height = '100%';
     widgetContainer.style.width = '100%';
+    widgetContainer.style.minHeight = `${currentHeight - 100}px`;
     
     // Create copyright div
     const copyrightDiv = document.createElement('div');
     copyrightDiv.className = 'tradingview-widget-copyright';
-    copyrightDiv.innerHTML = '<a href="https://www.tradingview.com/" rel="noopener nofollow" target="_blank"><span class="blue-text">Track all markets on TradingView</span></a>';
+    copyrightDiv.style.fontSize = '13px';
+    copyrightDiv.style.lineHeight = '32px';
+    copyrightDiv.style.textAlign = 'center';
+    copyrightDiv.style.verticalAlign = 'middle';
+    copyrightDiv.style.color = '#B2B5BE';
+    copyrightDiv.style.fontFamily = '-apple-system,BlinkMacSystemFont,Trebuchet MS,Roboto,Ubuntu,sans-serif';
+    copyrightDiv.innerHTML = '<a href="https://www.tradingview.com/" rel="noopener nofollow" target="_blank"><span style="color: #3BB3E4;">Track all markets on TradingView</span></a>';
 
     // Create and configure script
     const script = document.createElement('script');
@@ -78,6 +85,7 @@ export const TradingViewAdvancedChart: React.FC<TradingViewAdvancedChartProps> =
       allow_symbol_change: true,
       details: true,
       hotlist: true,
+      calendar: false,
       studies: [
         "STD;Volume",
         "STD;MACD",
@@ -97,7 +105,8 @@ export const TradingViewAdvancedChart: React.FC<TradingViewAdvancedChartProps> =
       hide_top_toolbar: false,
       hide_legend: false,
       save_image: true,
-      support_host: "https://www.tradingview.com"
+      support_host: "https://www.tradingview.com",
+      container_id: "tradingview_chart"
     };
 
     script.innerHTML = JSON.stringify(config);
@@ -124,28 +133,28 @@ export const TradingViewAdvancedChart: React.FC<TradingViewAdvancedChartProps> =
   return (
     <div className="bg-slate-800 rounded-lg overflow-hidden border border-slate-700 relative">
       {adjustableHeight && (
-        <div className="absolute top-2 right-2 z-10 flex space-x-2">
+        <div className="absolute top-4 right-4 z-50 flex space-x-2">
           <Button
             variant="ghost"
             size="sm"
-            onClick={() => setCurrentHeight(Math.max(800, currentHeight - 200))}
-            className="bg-slate-700/80 hover:bg-slate-600/80 text-white"
+            onClick={() => setCurrentHeight(Math.max(1000, currentHeight - 200))}
+            className="bg-slate-700/90 hover:bg-slate-600/90 text-white border border-slate-600"
           >
-            -
+            -200px
           </Button>
           <Button
             variant="ghost"
             size="sm"
             onClick={() => setCurrentHeight(currentHeight + 200)}
-            className="bg-slate-700/80 hover:bg-slate-600/80 text-white"
+            className="bg-slate-700/90 hover:bg-slate-600/90 text-white border border-slate-600"
           >
-            +
+            +200px
           </Button>
           <Button
             variant="ghost"
             size="sm"
             onClick={toggleHeight}
-            className="bg-slate-700/80 hover:bg-slate-600/80 text-white"
+            className="bg-slate-700/90 hover:bg-slate-600/90 text-white border border-slate-600"
           >
             {isExpanded ? <Minimize2 className="h-4 w-4" /> : <Maximize2 className="h-4 w-4" />}
           </Button>
@@ -153,11 +162,11 @@ export const TradingViewAdvancedChart: React.FC<TradingViewAdvancedChartProps> =
       )}
       <div 
         ref={containerRef}
-        className="tradingview-widget-container"
+        className="tradingview-widget-container w-full"
         style={{ 
           height: `${currentHeight}px`,
           width: typeof width === 'number' ? `${width}px` : String(width),
-          minHeight: '800px'
+          minHeight: `${currentHeight}px`
         }}
       />
     </div>
