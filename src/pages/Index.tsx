@@ -30,6 +30,14 @@ const Index = () => {
   const [watchlist, setWatchlist] = useState<string[]>([]);
   const { refreshAnalysis, loading } = useStockAnalysis(selectedStock);
 
+  // Initialize real-time chart analysis
+  useEffect(() => {
+    // Import and initialize the real-time chart analysis
+    import('@/services/realTimeChartAnalysis').then(({ realTimeChartAnalysis }) => {
+      console.log('Real-time chart analysis initialized');
+    });
+  }, []);
+
   const handleStockSelect = (symbol: string) => {
     setSelectedStock(symbol);
   };
@@ -68,7 +76,7 @@ const Index = () => {
               )}
               <div>
                 <h1 className="text-3xl font-bold text-white">Professional Trading Platform</h1>
-                <p className="text-slate-400 mt-1">Advanced AI-powered analysis with comprehensive TradingView integration</p>
+                <p className="text-slate-400 mt-1">Advanced AI-powered analysis with real-time chart data extraction</p>
               </div>
             </div>
             {selectedStock && (
@@ -119,8 +127,8 @@ const Index = () => {
                       Professional Trading Platform
                     </h3>
                     <p className="text-slate-400 mb-6">
-                      Search for a stock symbol above to access comprehensive analysis including technical indicators, 
-                      fundamentals, news sentiment, options data, and AI-powered predictions.
+                      Search for a stock symbol above to access comprehensive analysis with real-time chart data extraction, 
+                      technical indicators, fundamentals, news sentiment, options data, and AI-powered predictions.
                     </p>
                   </div>
                 </div>
@@ -216,13 +224,13 @@ const Index = () => {
                     <CardHeader className="pb-2">
                       <CardTitle className="text-white flex items-center space-x-2">
                         <BarChart3 className="h-5 w-5 text-blue-400" />
-                        <span>Advanced Trading Chart - Fully Adjustable</span>
+                        <span>Advanced Trading Chart - Real-Time Data Source</span>
                       </CardTitle>
                     </CardHeader>
                     <CardContent className="p-2">
                       <TradingViewAdvancedChart 
                         symbol={selectedStock} 
-                        height={1000}
+                        height={1200}
                         theme="dark"
                         width="100%"
                         adjustableHeight={true}
@@ -324,7 +332,7 @@ const AIAnalysisPanel = ({ symbol }: { symbol: string }) => {
     }
     return String(value);
   };
-
+  
   const safeNumber = (value: any): number => {
     const num = Number(value);
     return isNaN(num) ? 0 : num;

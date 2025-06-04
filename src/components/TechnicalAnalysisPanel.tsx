@@ -1,20 +1,53 @@
 
-import React from 'react';
+import React, { useState, useEffect } from 'react';
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { TrendingUp, TrendingDown, BarChart, RefreshCw, AlertTriangle, DollarSign, Activity } from 'lucide-react';
-import { useStockAnalysis } from '@/hooks/useStockAnalysis';
+import { realTimeChartAnalysis } from '@/services/realTimeChartAnalysis';
+import { CalculatedTechnicalData } from '@/services/technicalIndicators';
 
 interface TechnicalAnalysisPanelProps {
   symbol: string;
 }
 
 export const TechnicalAnalysisPanel: React.FC<TechnicalAnalysisPanelProps> = ({ symbol }) => {
-  const { technicalData, loading, error, fetchAnalysis } = useStockAnalysis(symbol);
+  const [technicalData, setTechnicalData] = useState<CalculatedTechnicalData | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [lastUpdated, setLastUpdated] = useState<Date | null>(null);
+
+  const fetchTechnicalData = async (forceRefresh = false) => {
+    if (!symbol) return;
+    
+    setLoading(true);
+    setError(null);
+    
+    try {
+      console.log(`Fetching technical analysis for ${symbol}...`);
+      const analysis = await realTimeChartAnalysis.getAnalysis(symbol, forceRefresh);
+      
+      if (analysis) {
+        setTechnicalData(analysis);
+        setLastUpdated(new Date());
+        console.log(`Technical analysis loaded for ${symbol}`);
+      } else {
+        setError('Failed to load technical analysis');
+      }
+    } catch (err) {
+      console.error('Error fetching technical data:', err);
+      setError('Error loading technical analysis');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    fetchTechnicalData();
+  }, [symbol]);
 
   const handleRefresh = () => {
-    fetchAnalysis('technical', true);
+    fetchTechnicalData(true);
   };
 
   const getSignalColor = (signal: any) => {
@@ -59,6 +92,40 @@ export const TechnicalAnalysisPanel: React.FC<TechnicalAnalysisPanelProps> = ({ 
     return { status: 'Bearish', color: 'text-red-400', bg: 'bg-red-400/10' };
   };
 
+  const getTrendAnalysis = () => {
+    if (!technicalData) return 'Analyzing...';
+    
+    const { currentPrice, sma20, sma50, sma200, macd, macdSignal, rsi } = technicalData;
+    
+    const bullishSignals = [];
+    const bearishSignals = [];
+    
+    if (currentPrice > sma20) bullishSignals.push('Above SMA20');
+    else bearishSignals.push('Below SMA20');
+    
+    if (currentPrice > sma50) bullishSignals.push('Above SMA50');
+    else bearishSignals.push('Below SMA50');
+    
+    if (currentPrice > sma200) bullishSignals.push('Above SMA200');
+    else bearishSignals.push('Below SMA200');
+    
+    if (macd > macdSignal) bullishSignals.push('MACD Bullish');
+    else bearishSignals.push('MACD Bearish');
+    
+    if (rsi > 30 && rsi < 70) bullishSignals.push('RSI Neutral');
+    else if (rsi > 70) bearishSignals.push('RSI Overbought');
+    else bullishSignals.push('RSI Oversold');
+    
+    const bullishScore = bullishSignals.length;
+    const bearishScore = bearishSignals.length;
+    
+    if (bullishScore > bearishScore + 1) return 'Strong Bullish';
+    if (bullishScore > bearishScore) return 'Bullish';
+    if (bearishScore > bullishScore + 1) return 'Strong Bearish';
+    if (bearishScore > bullishScore) return 'Bearish';
+    return 'Neutral';
+  };
+
   const renderIndicator = (label: string, value: number, isPercentage: boolean = false, isPrice: boolean = false, isVolume: boolean = false, showStatus: boolean = false) => {
     let displayValue = 'N/A';
     let statusInfo = null;
@@ -79,7 +146,7 @@ export const TechnicalAnalysisPanel: React.FC<TechnicalAnalysisPanelProps> = ({ 
     if (showStatus && label === 'RSI (14)') {
       statusInfo = getRSIStatus(value);
     } else if (showStatus && label === 'MACD') {
-      statusInfo = getMACDStatus(value, indicators?.macdSignal || 0);
+      statusInfo = getMACDStatus(value, technicalData?.macdSignal || 0);
     }
     
     return (
@@ -99,10 +166,37 @@ export const TechnicalAnalysisPanel: React.FC<TechnicalAnalysisPanelProps> = ({ 
     );
   };
 
-  // Use real technical data from the analysis service
-  const indicators = technicalData?.indicators || {};
-  const signals = technicalData?.signals || [];
-  const trend = technicalData?.trend || 'N/A';
+  const generateTechnicalSignals = (): string[] => {
+    if (!technicalData) return [];
+    
+    const signals: string[] = [];
+    const { rsi, macd, macdSignal, currentPrice, sma20, sma50, volumeRatio, bollingerUpper, bollingerLower } = technicalData;
+    
+    // RSI Signals
+    if (rsi > 70) signals.push('RSI indicates overbought conditions - consider taking profits');
+    else if (rsi < 30) signals.push('RSI shows oversold conditions - potential buying opportunity');
+    
+    // MACD Signals  
+    if (macd > macdSignal) signals.push('MACD bullish crossover - momentum favors upward movement');
+    else signals.push('MACD bearish crossover - downward pressure detected');
+    
+    // Moving Average Signals
+    if (currentPrice > sma20 && currentPrice > sma50) {
+      signals.push('Price above key moving averages - uptrend intact');
+    } else if (currentPrice < sma20 && currentPrice < sma50) {
+      signals.push('Price below key moving averages - downtrend continues');
+    }
+    
+    // Volume Signals
+    if (volumeRatio > 1.5) signals.push('High volume confirms price movement');
+    else if (volumeRatio < 0.7) signals.push('Low volume suggests weak conviction');
+    
+    // Bollinger Band Signals
+    if (currentPrice > bollingerUpper) signals.push('Price above upper Bollinger Band - potential reversal zone');
+    else if (currentPrice < bollingerLower) signals.push('Price below lower Bollinger Band - potential bounce zone');
+    
+    return signals;
+  };
 
   return (
     <Card className="bg-slate-800/90 border-slate-600 min-h-[700px]">
@@ -111,9 +205,14 @@ export const TechnicalAnalysisPanel: React.FC<TechnicalAnalysisPanelProps> = ({ 
           <div className="flex items-center space-x-2">
             <BarChart className="h-5 w-5 text-blue-400" />
             <span>Technical Analysis</span>
-            <Badge variant="outline" className="border-blue-400 text-blue-400">
-              {technicalData ? 'Live Data' : 'Loading...'}
+            <Badge variant="outline" className="border-green-400 text-green-400">
+              {technicalData ? 'Real Chart Data' : loading ? 'Loading...' : 'No Data'}
             </Badge>
+            {lastUpdated && (
+              <span className="text-xs text-slate-400">
+                Updated: {lastUpdated.toLocaleTimeString()}
+              </span>
+            )}
           </div>
           <Button 
             variant="ghost" 
@@ -130,7 +229,7 @@ export const TechnicalAnalysisPanel: React.FC<TechnicalAnalysisPanelProps> = ({ 
         {loading && (
           <div className="text-center py-8">
             <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-400 mx-auto"></div>
-            <p className="text-slate-400 mt-2">Loading technical analysis...</p>
+            <p className="text-slate-400 mt-2">Analyzing chart data...</p>
           </div>
         )}
 
@@ -141,7 +240,7 @@ export const TechnicalAnalysisPanel: React.FC<TechnicalAnalysisPanelProps> = ({ 
           </div>
         )}
 
-        {!loading && !error && (
+        {!loading && !error && technicalData && (
           <div className="space-y-8">
             {/* Current Price Section */}
             <div className="p-8 bg-gradient-to-r from-blue-600/20 to-purple-600/20 rounded-lg border border-blue-500/30">
@@ -152,11 +251,11 @@ export const TechnicalAnalysisPanel: React.FC<TechnicalAnalysisPanelProps> = ({ 
                 </div>
                 <div className="text-right">
                   <div className="text-4xl font-bold text-white">
-                    {formatPrice(indicators.currentPrice)}
+                    {formatPrice(technicalData.currentPrice)}
                   </div>
-                  <div className={`text-xl flex items-center justify-end mt-2 ${(indicators.priceChangePercent || 0) >= 0 ? 'text-green-400' : 'text-red-400'}`}>
-                    {(indicators.priceChangePercent || 0) >= 0 ? <TrendingUp className="h-5 w-5 mr-2" /> : <TrendingDown className="h-5 w-5 mr-2" />}
-                    {formatPercentage(Math.abs(indicators.priceChangePercent || 0))}
+                  <div className={`text-xl flex items-center justify-end mt-2 ${(technicalData.priceChangePercent || 0) >= 0 ? 'text-green-400' : 'text-red-400'}`}>
+                    {(technicalData.priceChangePercent || 0) >= 0 ? <TrendingUp className="h-5 w-5 mr-2" /> : <TrendingDown className="h-5 w-5 mr-2" />}
+                    {formatPercentage(Math.abs(technicalData.priceChangePercent || 0))}
                   </div>
                 </div>
               </div>
@@ -169,15 +268,15 @@ export const TechnicalAnalysisPanel: React.FC<TechnicalAnalysisPanelProps> = ({ 
                 Key Momentum Indicators
               </h4>
               <div className="grid grid-cols-1 lg:grid-cols-2 xl:grid-cols-3 gap-6">
-                {renderIndicator('RSI (14)', indicators.rsi, false, false, false, true)}
-                {renderIndicator('MACD', indicators.macd, false, false, false, true)}
-                {renderIndicator('MACD Signal', indicators.macdSignal)}
-                {renderIndicator('MACD Histogram', indicators.macdHistogram)}
-                {renderIndicator('Stochastic %K', indicators.stochasticK)}
-                {renderIndicator('Stochastic %D', indicators.stochasticD)}
-                {renderIndicator('Williams %R', indicators.williamsR)}
-                {renderIndicator('ADX', indicators.adx)}
-                {renderIndicator('CCI', indicators.cci)}
+                {renderIndicator('RSI (14)', technicalData.rsi, false, false, false, true)}
+                {renderIndicator('MACD', technicalData.macd, false, false, false, true)}
+                {renderIndicator('MACD Signal', technicalData.macdSignal)}
+                {renderIndicator('MACD Histogram', technicalData.macdHistogram)}
+                {renderIndicator('Stochastic %K', technicalData.stochasticK)}
+                {renderIndicator('Stochastic %D', technicalData.stochasticD)}
+                {renderIndicator('Williams %R', technicalData.williamsR)}
+                {renderIndicator('ADX', technicalData.adx)}
+                {renderIndicator('CCI', technicalData.cci)}
               </div>
             </div>
 
@@ -185,12 +284,12 @@ export const TechnicalAnalysisPanel: React.FC<TechnicalAnalysisPanelProps> = ({ 
             <div className="space-y-6">
               <h4 className="text-white font-semibold text-2xl">Moving Averages</h4>
               <div className="grid grid-cols-1 lg:grid-cols-2 xl:grid-cols-3 gap-6">
-                {renderIndicator('SMA 20', indicators.sma20, false, true)}
-                {renderIndicator('SMA 50', indicators.sma50, false, true)}
-                {renderIndicator('SMA 200', indicators.sma200, false, true)}
-                {renderIndicator('EMA 12', indicators.ema12, false, true)}
-                {renderIndicator('EMA 26', indicators.ema26, false, true)}
-                {renderIndicator('VWAP', indicators.vwap, false, true)}
+                {renderIndicator('SMA 20', technicalData.sma20, false, true)}
+                {renderIndicator('SMA 50', technicalData.sma50, false, true)}
+                {renderIndicator('SMA 200', technicalData.sma200, false, true)}
+                {renderIndicator('EMA 12', technicalData.ema12, false, true)}
+                {renderIndicator('EMA 26', technicalData.ema26, false, true)}
+                {renderIndicator('VWAP', technicalData.vwap, false, true)}
               </div>
             </div>
 
@@ -201,17 +300,17 @@ export const TechnicalAnalysisPanel: React.FC<TechnicalAnalysisPanelProps> = ({ 
                 <div className="space-y-4">
                   <h5 className="text-green-400 font-medium text-lg">Support Levels</h5>
                   <div className="space-y-4">
-                    {renderIndicator('Support 1', indicators.support1, false, true)}
-                    {renderIndicator('Support 2', indicators.support2, false, true)}
-                    {renderIndicator('Fib 38.2%', indicators.fibRetrace382, false, true)}
+                    {renderIndicator('Support 1', technicalData.support1, false, true)}
+                    {renderIndicator('Support 2', technicalData.support2, false, true)}
+                    {renderIndicator('Fib 38.2%', technicalData.fibRetrace382, false, true)}
                   </div>
                 </div>
                 <div className="space-y-4">
                   <h5 className="text-red-400 font-medium text-lg">Resistance Levels</h5>
                   <div className="space-y-4">
-                    {renderIndicator('Resistance 1', indicators.resistance1, false, true)}
-                    {renderIndicator('Resistance 2', indicators.resistance2, false, true)}
-                    {renderIndicator('Fib 61.8%', indicators.fibRetrace618, false, true)}
+                    {renderIndicator('Resistance 1', technicalData.resistance1, false, true)}
+                    {renderIndicator('Resistance 2', technicalData.resistance2, false, true)}
+                    {renderIndicator('Fib 61.8%', technicalData.fibRetrace618, false, true)}
                   </div>
                 </div>
               </div>
@@ -221,24 +320,24 @@ export const TechnicalAnalysisPanel: React.FC<TechnicalAnalysisPanelProps> = ({ 
             <div className="space-y-6">
               <h4 className="text-white font-semibold text-2xl">Volume & Volatility</h4>
               <div className="grid grid-cols-1 lg:grid-cols-2 xl:grid-cols-3 gap-6">
-                {renderIndicator('Volume', indicators.volume, false, false, true)}
-                {renderIndicator('Avg Volume', indicators.avgVolume, false, false, true)}
-                {renderIndicator('Volume Ratio', indicators.volumeRatio, false, false, false)}
-                {renderIndicator('ATR', indicators.atr, false, true)}
-                {renderIndicator('Bollinger Upper', indicators.bollingerUpper, false, true)}
-                {renderIndicator('Bollinger Lower', indicators.bollingerLower, false, true)}
-                {renderIndicator('OBV', indicators.obv, false, false, true)}
-                {renderIndicator('Momentum', indicators.momentum)}
-                {renderIndicator('ROC', indicators.roc)}
+                {renderIndicator('Volume', technicalData.volume, false, false, true)}
+                {renderIndicator('Avg Volume', technicalData.avgVolume, false, false, true)}
+                {renderIndicator('Volume Ratio', technicalData.volumeRatio, false, false, false)}
+                {renderIndicator('ATR', technicalData.atr, false, true)}
+                {renderIndicator('Bollinger Upper', technicalData.bollingerUpper, false, true)}
+                {renderIndicator('Bollinger Lower', technicalData.bollingerLower, false, true)}
+                {renderIndicator('OBV', technicalData.obv, false, false, true)}
+                {renderIndicator('Momentum', technicalData.momentum)}
+                {renderIndicator('ROC', technicalData.roc)}
               </div>
             </div>
 
             {/* Technical Signals */}
             <div className="space-y-4">
               <h4 className="text-white font-semibold text-2xl">Technical Signals</h4>
-              {signals.length > 0 ? (
+              {generateTechnicalSignals().length > 0 ? (
                 <div className="space-y-4">
-                  {signals.map((signal: string, index: number) => (
+                  {generateTechnicalSignals().map((signal: string, index: number) => (
                     <div key={index} className={`p-5 rounded-lg text-base font-medium border ${getSignalColor(signal)} hover:opacity-80 transition-opacity`}>
                       {signal}
                     </div>
@@ -256,8 +355,8 @@ export const TechnicalAnalysisPanel: React.FC<TechnicalAnalysisPanelProps> = ({ 
               <h4 className="text-white font-semibold text-2xl mb-4">Trend Analysis</h4>
               <div className="flex items-center space-x-4">
                 <Activity className="h-8 w-8 text-blue-400" />
-                <div className={`text-3xl font-bold ${trend.toLowerCase().includes('bullish') ? 'text-green-400' : trend.toLowerCase().includes('bearish') ? 'text-red-400' : 'text-yellow-400'}`}>
-                  {trend || 'Analyzing...'}
+                <div className={`text-3xl font-bold ${getTrendAnalysis().toLowerCase().includes('bullish') ? 'text-green-400' : getTrendAnalysis().toLowerCase().includes('bearish') ? 'text-red-400' : 'text-yellow-400'}`}>
+                  {getTrendAnalysis()}
                 </div>
               </div>
             </div>
