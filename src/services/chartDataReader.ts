@@ -255,7 +255,6 @@ const getExternalMarketData = async (symbol: string): Promise<RealTimeChartData>
     console.log(`Fetching real market data for ${symbol} from external API...`);
     
     // Try to fetch from a free API (Alpha Vantage, Yahoo Finance, etc.)
-    // Note: In a real implementation, you'd use a proper API key
     const response = await fetch(`https://query1.finance.yahoo.com/v8/finance/chart/${symbol}`);
     
     if (response.ok) {
@@ -305,7 +304,7 @@ const getExternalMarketData = async (symbol: string): Promise<RealTimeChartData>
 };
 
 // Fallback function with more accurate base prices
-const getFallbackMarketData = async (symbol: string): Promise<RealTimeChartData> => {
+const getFallbackMarketData = (symbol: string): RealTimeChartData => {
   console.log(`Using fallback data for ${symbol} with accurate base price`);
   
   const basePrice = getAccurateBasePrice(symbol);

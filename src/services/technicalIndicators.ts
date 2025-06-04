@@ -6,6 +6,7 @@ export interface CalculatedTechnicalData {
   currentPrice: number;
   priceChange: number;
   priceChangePercent: number;
+  previousClose: number; // Added this missing property
   
   // Momentum Indicators
   rsi: number;
@@ -59,6 +60,9 @@ export const calculateTechnicalIndicators = (chartData: RealTimeChartData): Calc
   const lows = ohlcData.map(bar => bar.low);
   const volumes = ohlcData.map(bar => bar.volume);
   
+  // Calculate previous close
+  const previousClose = ohlcData.length > 1 ? ohlcData[ohlcData.length - 2].close : currentPrice;
+  
   // Moving Averages
   const sma20 = calculateSMA(closes, 20);
   const sma50 = calculateSMA(closes, 50);
@@ -97,6 +101,7 @@ export const calculateTechnicalIndicators = (chartData: RealTimeChartData): Calc
     currentPrice,
     priceChange,
     priceChangePercent,
+    previousClose, // Include the calculated previousClose
     rsi,
     macd: macdData.macd,
     macdSignal: macdData.signal,
