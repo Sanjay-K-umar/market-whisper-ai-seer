@@ -1,3 +1,4 @@
+
 // Chart Data Reader - Extracts real data from TradingView charts
 export interface ChartDataPoint {
   timestamp: number;
@@ -100,7 +101,7 @@ export const extractChartData = async (symbol: string): Promise<RealTimeChartDat
                 console.log('Found OHLC data in message');
                 resolved = true;
                 window.removeEventListener('message', messageHandler);
-                resolve(processRealOHLCData(symbol, data));
+                processRealOHLCData(symbol, data).then(resolve);
                 return;
               }
             }
@@ -201,7 +202,7 @@ const createRealTimeData = (symbol: string, currentPrice: number): RealTimeChart
 };
 
 // Process real OHLC data from TradingView
-const processRealOHLCData = (symbol: string, data: any): RealTimeChartData => {
+const processRealOHLCData = async (symbol: string, data: any): Promise<RealTimeChartData> => {
   console.log('Processing real OHLC data:', data);
   
   // Extract OHLC data from TradingView message format
@@ -224,7 +225,7 @@ const processRealOHLCData = (symbol: string, data: any): RealTimeChartData => {
   // If no valid data, fall back to external API
   if (ohlcData.length === 0 || currentPrice === 0) {
     console.log('No valid OHLC data found, falling back to external API');
-    return getExternalMarketData(symbol);
+    return await getExternalMarketData(symbol);
   }
   
   const latestBar = ohlcData[ohlcData.length - 1];
